@@ -672,3 +672,73 @@ The endpoint successfully returned eight video properties using ffprobe.
 
 The complete test suite also passed with Docker: 158 tests passed after implementing the endpoint.
 
+### S2 MPEG-4 Lab — Exercise 5
+
+**Our prompt to Codex**
+
+> Implement Exercise 5 of the S2 MPEG-4 Lab in our existing FastAPI project.
+>
+> We need an endpoint that takes a Big Buck Bunny video and produces a single MP4 containing four tracks:
+>
+> - One video track (20 seconds).
+> - One AAC mono audio track.
+> - One MP3 stereo audio track with a lower bitrate than the original audio.
+> - One AC3 audio track.
+>
+> Use FFmpeg through our existing worker architecture. We already have `videos/bbb_20s.mp4` as a test input.
+>
+> Add appropriate input validation and tests. Verify the resulting MP4 with ffprobe, showing that it contains exactly four streams with the expected codecs and channel configurations.
+>
+> Follow the existing architecture and avoid modifying unrelated functionality.
+>
+> Document the prompt, implementation, FFmpeg commands, test results and an example of the final ffprobe output in PROMPTS.md. Use first-person plural ("we") throughout the documentation.
+
+**Our implementation**
+
+We added `POST /video/multitrack` in `app/main.py`. We accept a multipart `file` and return a downloadable `multitrack.mp4`. We use the existing worker queue in `services/ffmpeg.py` for both ffprobe and FFmpeg.
+
+We reject missing files (422), uploads over 20 MiB (413), and empty or unreadable files (400). We also return 400 if we cannot find both video and audio, verify at least 20 seconds of video or choose a lower MP3 bitrate from the original audio metadata.
+
+We select the first video stream excluding cover art and map the first audio stream three times. We encode 20 seconds at 24 fps and pad odd dimensions for H.264 with 4:2:0 sampling. For our 640×359 sample we add one bottom row. We use 48 kHz audio and choose stereo for AC-3. We select the highest supported MP3 rate from 32, 40, 48, 56, 64, 80 and 96 kb/s that leaves over 1% of the target rate as headroom for frame padding.
+
+**Our commands**
+
+We can reproduce the API request from P1 with the service running.
+
+```sh
+curl -fsS -F file=@videos/bbb_20s.mp4 http://localhost:8000/video/multitrack -o multitrack.mp4
+```
+
+We used the following equivalent worker commands for our sample, substituting the source path for the worker's temporary input name. We measured 128,383 bit/s on the original AAC stream and selected 96 kb/s for MP3.
+
+```sh
+ffprobe -v error -protocol_whitelist file \
+  -show_entries stream=index,codec_type,duration,bit_rate:stream_disposition=attached_pic \
+  -of json -o probe.json videos/bbb_20s.mp4
+
+ffmpeg -hide_banner -nostdin -y -protocol_whitelist file -i videos/bbb_20s.mp4 \
+  -map 0:0 -map 0:1 -map 0:1 -map 0:1 -map_chapters -1 -t 20 \
+  -vf 'fps=24,pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0' -c:v libx264 -pix_fmt yuv420p \
+  -c:a:0 aac -ac:a:0 1 -b:a:0 64k \
+  -c:a:1 libmp3lame -ac:a:1 2 -b:a:1 96k \
+  -c:a:2 ac3 -ac:a:2 2 -b:a:2 192k -ar:a 48000 multitrack.mp4
+```
+
+**Our verification and results**
+
+We uploaded `videos/bbb_20s.mp4` through FastAPI TestClient with the real local watcher. We received HTTP 200 and a 2,207,164-byte MP4. We inspected every stream in the response with the following command.
+
+```sh
+ffprobe -v error -show_entries stream=index,codec_name,codec_type,channels,channel_layout,duration,bit_rate -of compact=p=0 multitrack.mp4
+```
+
+```text
+index=0|codec_name=h264|codec_type=video|duration=20.000000|bit_rate=520254
+index=1|codec_name=aac|codec_type=audio|channels=1|channel_layout=mono|duration=20.000000|bit_rate=64877
+index=2|codec_name=mp3|codec_type=audio|channels=2|channel_layout=stereo|duration=20.000000|bit_rate=96081
+index=3|codec_name=ac3|codec_type=audio|channels=2|channel_layout=stereo|duration=19.994667|bit_rate=192000|
+```
+
+We confirmed exactly four streams and a 20-second video track. We measured 96,081 bit/s for MP3, about 25% below the original audio bitrate. We measured 19.994667 seconds for AC-3, about 5.3 ms shorter than the video.
+
+We ran `.venv/bin/python -m pytest -q -rs` locally. We recorded 173 passes and one skip for the Docker-only battle test. In `tests/test_video.py` we checked validation failures and converted a generated 21-second clip with 80 kb/s target AAC audio. We verified trimming, stream count, codecs, channel layouts and the lower measured MP3 bitrate with ffprobe.

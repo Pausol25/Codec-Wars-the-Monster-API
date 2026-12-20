@@ -224,3 +224,48 @@ def convert_chroma(data, subsampling):
         "chroma.mp4",
     ]
     return run_job({"input": data}, args, "chroma.mp4")
+
+
+def multitrack_video(data):
+    probe_args = [
+        "-v", "error", "-protocol_whitelist", "file",
+        "-show_entries", "stream=index,codec_type,duration,bit_rate:stream_disposition=attached_pic",
+        "-of", "json", "-o", "probe.json", "input",
+    ]
+    raw = run_job({"input": data}, probe_args, "probe.json", probe=True)
+    try:
+        streams = json.loads(raw)["streams"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise FFmpegError("Invalid ffprobe report") from error
+
+    video = next((s for s in streams if s["codec_type"] == "video"
+                  and not s.get("disposition", {}).get("attached_pic")), None)
+    audio = next((s for s in streams if s["codec_type"] == "audio"), None)
+    if not video or not audio:
+        raise InvalidVideo("Both video and audio are required")
+    try:
+        duration = Fraction(video["duration"])
+        bitrate = int(audio["bit_rate"])
+    except (KeyError, ValueError, TypeError, ZeroDivisionError) as error:
+        raise InvalidVideo("Video duration and audio bitrate must be known") from error
+    if duration < 20:
+        raise InvalidVideo("Video must be at least 20 seconds long")
+
+    # MPEG-1 Layer III rates at 48 kHz. Leave room for MP3 frame padding.
+    rate = next((k for k in (96, 80, 64, 56, 48, 40, 32) if k * 1010 < bitrate), None)
+    if rate is None:
+        raise InvalidVideo("Audio bitrate too low for a lower-rate stereo MP3")
+
+    audio_map = f"0:{audio['index']}"
+    args = [
+        "-protocol_whitelist", "file", "-i", "input",
+        "-map", f"0:{video['index']}", "-map", audio_map, "-map", audio_map, "-map", audio_map,
+        "-map_chapters", "-1", "-t", "20",
+        "-vf", "fps=24,pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a:0", "aac", "-ac:a:0", "1", "-b:a:0", "64k",
+        "-c:a:1", "libmp3lame", "-ac:a:1", "2", "-b:a:1", f"{rate}k",
+        "-c:a:2", "ac3", "-ac:a:2", "2", "-b:a:2", "192k",
+        "-ar:a", "48000", "multitrack.mp4",
+    ]
+    return run_job({"input": data}, args, "multitrack.mp4")

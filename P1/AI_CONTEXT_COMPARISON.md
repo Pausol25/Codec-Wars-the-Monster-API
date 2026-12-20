@@ -4,13 +4,13 @@
 
 The goal was to check whether giving an AI coding agent information about the project helps it implement a new feature.
 
-I used Codex for both tests and asked it to implement the same endpoint, which returns video metadata using ffprobe.
+We used Codex for both tests and asked it to implement the same endpoint, which returns video metadata using ffprobe.
 
 ## Tests
 
 **Test A — Without context**
 
-I asked Codex to implement the endpoint without providing `AI_CONTEXT.md`.
+We asked Codex to implement the endpoint without providing `AI_CONTEXT.md`.
 
 Codex created `POST /video/info`, added tests and used the existing FFmpeg worker.
 
@@ -18,9 +18,9 @@ Docker verification: 155 tests passed.
 
 **Test B — With context**
 
-I created `AI_CONTEXT.md` explaining the project structure, coding conventions, FFmpeg communication and testing.
+We created `AI_CONTEXT.md` explaining the project structure, coding conventions, FFmpeg communication and testing.
 
-I started a new Codex conversation and gave it the same task, this time providing the context file.
+We started a new Codex conversation and gave it the same task, this time providing the context file.
 
 Codex implemented the endpoint again, using the existing FFmpeg worker.
 
@@ -52,4 +52,4 @@ Providing context helped Codex follow some of the project conventions, especiall
 
 However, both versions produced working implementations, and the version with context was not better in every aspect.
 
-I decided to keep the version with context as the starting point for the final endpoint, while reviewing the differences before integrating it into the S2 branch.
+We decided to keep the version with context as the starting point for the final endpoint, while reviewing the differences before integrating it into the S2 branch.

@@ -242,3 +242,14 @@ def video_chroma(
     mp4 = call_video_job(file, ffmpeg.convert_chroma, subsampling)
     return Response(content=mp4, media_type="video/mp4",
                     headers={"Content-Disposition": 'attachment; filename="chroma.mp4"'})
+
+
+@app.post("/video/multitrack", response_class=Response, responses={
+    200: {"content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}},
+    **FFMPEG_ERRORS,
+})
+def video_multitrack(file: UploadFile):
+    """Return the first 20 seconds with mono AAC, lower-rate stereo MP3 and stereo AC-3."""
+    mp4 = call_video_job(file, ffmpeg.multitrack_video)
+    return Response(content=mp4, media_type="video/mp4",
+                    headers={"Content-Disposition": 'attachment; filename="multitrack.mp4"'})

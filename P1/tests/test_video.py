@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 
@@ -129,3 +130,59 @@ def test_chroma_conversion(real_worker, tmp_path):
         assert (info["width"], info["height"]) == (64, 48)
         assert info["duration"] == pytest.approx(1)
     assert chroma(b"invalid", subsampling="4:2:2").status_code == 400
+
+
+def multitrack(data):
+    return client.post("/video/multitrack", files={"file": ("clip.mp4", data, "video/mp4")})
+
+
+def test_multitrack_upload_validation(monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
+    assert client.post("/video/multitrack").status_code == 422
+    assert multitrack(b"").status_code == 400
+    assert multitrack(b"12345").status_code == 413
+
+
+@pytest.mark.parametrize("duration,bitrate", [
+    ("19.9", "128000"), ("20", "32000"), ("20", None), (None, "128000"),
+])
+def test_multitrack_invalid_metadata(monkeypatch, duration, bitrate):
+    report = json.dumps({"streams": [
+        {"index": 0, "codec_type": "video", "duration": duration},
+        {"index": 1, "codec_type": "audio", "bit_rate": bitrate},
+    ]}).encode()
+    monkeypatch.setattr(ffmpeg, "run_job", lambda *args, **kwargs: report)
+    assert multitrack(b"clip").status_code == 400
+
+
+@pytest.mark.skipif(not shutil.which("ffprobe"), reason="ffprobe unavailable")
+def test_multitrack_video(real_worker, tmp_path):
+    def probe(path):
+        return json.loads(subprocess.check_output([
+            "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path),
+        ]))["streams"]
+
+    clip = tmp_path / "source.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=64x48:rate=25",
+        "-f", "lavfi", "-i", "sine=frequency=440", "-t", "21",
+        "-c:v", "mpeg4", "-c:a", "aac", "-b:a", "80k", str(clip),
+    ], check=True)
+    response = multitrack(clip.read_bytes())
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "video/mp4"
+    output = tmp_path / "result.mp4"
+    output.write_bytes(response.content)
+    video, aac, mp3, ac3 = probe(output)
+    assert video["codec_name"] == "h264"
+    assert float(video["duration"]) == pytest.approx(20)
+    assert [(s["codec_name"], s["channels"], s["channel_layout"]) for s in (aac, mp3, ac3)] == [
+        ("aac", 1, "mono"), ("mp3", 2, "stereo"), ("ac3", 2, "stereo"),
+    ]
+    assert int(mp3["bit_rate"]) < int(probe(clip)[1]["bit_rate"])
+
+    silent = tmp_path / "silent.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(clip), "-an", "-c:v", "copy",
+                    str(silent)], check=True)
+    assert multitrack(silent.read_bytes()).status_code == 400
+    assert multitrack(b"invalid").status_code == 400
