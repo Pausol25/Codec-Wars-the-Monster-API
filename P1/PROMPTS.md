@@ -7,7 +7,7 @@ Every prompt used with AI in this practice, per exercise.
 **Tool:** Claude Code (Claude Opus 5.5)
 
 **Prompt:**
-> I'm doing exercise 1 of my practice. I need to create an API with FastAPI that has a GET /health endpoint that returns {"status": "ok"}, and then run it inside a Docker container. Can you help me create the main.py, the requirements.txt and the Dockerfile? I'm using Python 3.12. Please add comments so I understand what each part does, and tell me the commands to build and run the container so I can see /docs in the browser.
+> We're doing exercise 1 of our practice. We need to create an API with FastAPI that has a GET /health endpoint that returns {"status": "ok"}, and then run it inside a Docker container. Can you help us create the main.py, the requirements.txt and the Dockerfile? We're using Python 3.12. Please add comments so we understand what each part does, and tell us the commands to build and run the container so we can see /docs in the browser.
 
 **What the AI produced:**
 - `app/main.py`: FastAPI app with `GET /health` returning `{"status": "ok"}`.
@@ -16,7 +16,7 @@ Every prompt used with AI in this practice, per exercise.
 - `.dockerignore` and the build/run commands.
 - Follow-up prompt: *"Move it to the S1 repo: use a `practice1` branch and put the API in `app/main.py`, then rebuild to check it still works."* -> files moved into this repo, Dockerfile updated to `COPY app/` and `fastapi run app/main.py`, `.dockerignore` extended so the S1 files are not sent to the build.
 
-**What I changed by hand:**
+**What we changed by hand:**
 - Installed Docker Desktop and enabled Virtual Machine Platform / WSL so Docker could run; nothing changed in the code.
 
 **How it was verified:**
@@ -30,7 +30,7 @@ Every prompt used with AI in this practice, per exercise.
 **Tool:** Claude Code (Claude Opus 5.5)
 
 **Prompt:**
-> Now exercise 2. I need a separate Docker container whose only job is running FFmpeg. It can use the official image or my own Dockerfile. Can you create an ffmpeg/Dockerfile for it? Please keep it small and add comments explaining each line. The idea is that I can run something like "docker run <image> -version" and it prints the FFmpeg version. Also tell me the commands to build and test it.
+> Now exercise 2. We need a separate Docker container whose only job is running FFmpeg. It can use the official image or our own Dockerfile. Can you create an ffmpeg/Dockerfile for it? Please keep it small and add comments explaining each line. The idea is that we can run something like "docker run <image> -version" and it prints the FFmpeg version. Also tell us the commands to build and test it.
 
 **What the AI produced:**
 - `ffmpeg/Dockerfile`: `alpine:3.22` base, `apk add --no-cache ffmpeg`, `WORKDIR /data`, `ENTRYPOINT ["ffmpeg"]` so the container acts as the `ffmpeg` command, and `CMD ["-version"]` as the default arguments.
@@ -48,10 +48,10 @@ Every prompt used with AI in this practice, per exercise.
 **Tool:** Claude Code (Claude Opus 5.5)
 
 **Prompt 1 (proposal only):**
-> Now exercise 3. I need to move my S1 code (first_seminar.py and the tests) into a clean structure inside P1: app/ for the API, services/ for my classes, and tests/ for the tests. It shouldn't be one big file copied over, but split into modules that make sense. Before moving anything, can you look at my S1 code and propose a folder structure? Tell me which file each class or function would go into and why. Don't change anything yet, I want to review it first.
+> Now exercise 3. We need to move our S1 code (first_seminar.py and the tests) into a clean structure inside P1: app/ for the API, services/ for our classes, and tests/ for the tests. It shouldn't be one big file copied over, but split into modules that make sense. Before moving anything, can you look at our S1 code and propose a folder structure? Tell us which file each class or function would go into and why. Don't change anything yet, we want to review it first.
 
-**Prompt 2 (my decisions on the proposal):**
-> For 1, I prefer to move the files with git mv instead of copying them, so the code isn't duplicated. I'll create a tag s1-final first so the S1 version stays saved. For 2, OK, leave the plot out, but keep the function that calculates the subbands in services/ and leave only the matplotlib part out. For 3, agreed, the menu stays out.
+**Prompt 2 (our decisions on the proposal):**
+> For 1, we prefer to move the files with git mv instead of copying them, so the code isn't duplicated. We'll create a tag s1-final first so the S1 version stays saved. For 2, OK, leave the plot out, but keep the function that calculates the subbands in services/ and leave only the matplotlib part out. For 3, agreed, the menu stays out.
 
 **What the AI produced:**
 - `services/`: one module per step. `color.py` (`ColorTranslator`, RGB<->YUV), `dct.py` (`EncoderDecoder`, DCT + quantization), `zigzag.py` (`ZigZag`), `rle.py` (`RLE`), `mini_jpeg.py` (`MiniJPEG`, uses the three previous steps), `dwt.py` (`DWT`), `ffmpeg.py` (`resize`, the only code that calls ffmpeg), `metrics.py` (`psnr_value`, moved from the S1 menu).
@@ -69,9 +69,9 @@ Every prompt used with AI in this practice, per exercise.
 **Tool:** Claude Code (Claude Opus 5.5)
 
 **Prompt:**
-> Now exercise 4. I need to add four endpoints to the API, using the code I already have in services/ (I don't want the logic inside the routes): 1. POST /color/rgb-to-yuv → receives JSON with r, g, b (0-255) and returns JSON with y, u, v. 2. POST /image/resize → I upload an image with the new width and height, and it returns the resized image. 3. POST /image/chroma → I upload an image and choose 4:4:4, 4:2:2 or 4:2:0, and it returns the image with that chroma subsampling applied. 4. POST /jpeg/encode → I upload an image and a quality value, it runs my mini-JPEG and returns the size and the PSNR. Please add a short description to each endpoint so it looks clear in /docs, and validate the inputs (for example r, g, b between 0 and 255). Also update the Dockerfile and requirements.txt so it works inside the container, since now it needs services/ and libraries like numpy and pillow. Tell me how to test each one in /docs.
+> Now exercise 4. We need to add four endpoints to the API, using the code we already have in services/ (we don't want the logic inside the routes): 1. POST /color/rgb-to-yuv → receives JSON with r, g, b (0-255) and returns JSON with y, u, v. 2. POST /image/resize → we upload an image with the new width and height, and it returns the resized image. 3. POST /image/chroma → we upload an image and choose 4:4:4, 4:2:2 or 4:2:0, and it returns the image with that chroma subsampling applied. 4. POST /jpeg/encode → we upload an image and a quality value, it runs our mini-JPEG and returns the size and the PSNR. Please add a short description to each endpoint so it looks clear in /docs, and validate the inputs (for example r, g, b between 0 and 255). Also update the Dockerfile and requirements.txt so it works inside the container, since now it needs services/ and libraries like numpy and pillow. Tell us how to test each one in /docs.
 
-**Decision asked by the AI:** the API container has no FFmpeg (it lives in the separate container from exercise 2). Options: Python libraries, FFmpeg inside the API image, or calling the FFmpeg container. **I chose Python libraries** (Pillow for resize, numpy for chroma); the FFmpeg container stays for a later exercise.
+**Decision asked by the AI:** the API container has no FFmpeg (it lives in the separate container from exercise 2). Options: Python libraries, FFmpeg inside the API image, or calling the FFmpeg container. **We chose Python libraries** (Pillow for resize, numpy for chroma); the FFmpeg container stays for a later exercise.
 
 **What the AI produced:**
 - `app/main.py`: the four routes, which only read the inputs, call `services/` and build the response. `app/schemas.py`: Pydantic models (`RGB` with `r`, `g`, `b` limited to 0-255, `YUV`, `ChromaMode` dropdown, `JPEGResult`).
@@ -99,7 +99,7 @@ Every prompt used with AI in this practice, per exercise.
 **Tool:** Claude Code (Claude Opus 5.5)
 
 **Prompt:**
-> ex 5 I've decided to use a shared volume mounted at /data: the API writes a job file into /data/jobs, and a small script in the FFmpeg container watches that folder, runs ffmpeg and writes the result. The API waits for the result (with a timeout so it doesn't wait forever).
+> ex 5 we've decided to use a shared volume mounted at /data: the API writes a job file into /data/jobs, and a small script in the FFmpeg container watches that folder, runs ffmpeg and writes the result. The API waits for the result (with a timeout so it doesn't wait forever).
 
 **Decisions asked by the AI:**
 - Which endpoints use the FFmpeg container -> **new endpoints** `/ffmpeg/resize` and `/ffmpeg/jpeg`; the ex4 endpoints stay in Python, so both versions can be compared.
@@ -129,20 +129,20 @@ Every prompt used with AI in this practice, per exercise.
 **Tool:** ChatGPT (GPT-6)
 
 **Prompt 1 (initial request):**
-> I need to implement exercise 6: a POST endpoint that receives an image and a target file size and returns a JSON response with the PSNR and SSIM of JPEG and JPEG2000. I was considering reusing my existing `dwt.py` implementation from S1. Can you help me understand whether it is suitable for this exercise?
+> We need to implement exercise 6: a POST endpoint that receives an image and a target file size and returns a JSON response with the PSNR and SSIM of JPEG and JPEG2000. We were considering reusing our existing `dwt.py` implementation from S1. Can you help us understand whether it is suitable for this exercise?
 
 **Prompt 2 (clarifying the connection with S1):**
-> Before implementing the endpoint i want to fully understand how the DWT implementation from S1 exercise 9 relates to JPEG2000 compression. Could you explain which parts of the compression process are covered by `dwt.py`, which parts are missing and how this connects to the JPEG vs JPEG2000 comparison required in P1?
+> Before implementing the endpoint we want to fully understand how the DWT implementation from S1 exercise 9 relates to JPEG2000 compression. Could you explain which parts of the compression process are covered by `dwt.py`, which parts are missing and how this connects to the JPEG vs JPEG2000 comparison required in P1?
 
 **Prompt 3 (reviewing existing code):**
-> I'll share my current `services/dwt.py` and `services/ffmpeg.py` implementations. Can you review them and explain whether I should reuse the DWT class or use FFmpeg for the JPEG vs JPEG2000 comparison? I prefer to keep the existing project structure and avoid unnecessary complexity.
+> We'll share our current `services/dwt.py` and `services/ffmpeg.py` implementations. Can you review them and explain whether we should reuse the DWT class or use FFmpeg for the JPEG vs JPEG2000 comparison? We prefer to keep the existing project structure and avoid unnecessary complexity.
 
-**Decision asked by the AI:** whether to compare JPEG with the educational DWT implementation or use FFmpeg's complete JPEG and JPEG2000 codecs. **I chose FFmpeg for both codecs**, since the exercise requires comparing actual compressed files at a similar target size. The existing `dwt.py` remains unchanged.
+**Decision asked by the AI:** whether to compare JPEG with the educational DWT implementation or use FFmpeg's complete JPEG and JPEG2000 codecs. **We chose FFmpeg for both codecs**, since the exercise requires comparing actual compressed files at a similar target size. The existing `dwt.py` remains unchanged.
 
 **Prompt 4 (implementation):**
 > Let's implement the endpoint using FFmpeg. Please keep the code simple and consistent with the existing project following the same structure as the previous exercises.
 
-I also provided `services/metrics.py` and `app/schemas.py` so the implementation could follow the existing code style.
+We also provided `services/metrics.py` and `app/schemas.py` so the implementation could follow the existing code style.
 
 **What the AI produced:**
 - `services/ffmpeg.py`: added `jpeg2000_args()` to generate FFmpeg commands for JPEG2000 compression, reusing the existing `run_job()` mechanism.
@@ -154,12 +154,12 @@ I also provided `services/metrics.py` and `app/schemas.py` so the implementation
 - The API reuses the existing FFmpeg container and shared-volume job mechanism without modifying `dwt.py`.
 
 **Prompt 5 (input validation):**
-> Would it make sense to define minimum and maximum values for `target_size`? I want to avoid invalid or unreasonable inputs and make sure the endpoint behaves correctly.
+> Would it make sense to define minimum and maximum values for `target_size`? We want to avoid invalid or unreasonable inputs and make sure the endpoint behaves correctly.
 
 **Decision:** added a minimum target size of 1,000 bytes and a maximum of 10,000,000 bytes using FastAPI's `Form(ge=1000, le=10_000_000)`. Values outside this range are rejected automatically with HTTP 422.
 
 **Prompt 6 (debugging the endpoint):**
-> After rebuilding the Docker containers i can't see `/battle`  in the FastAPI documentation. Can you help me check if the endpoint was correctly added and if the container is running the updated code?
+> After rebuilding the Docker containers we can't see `/battle`  in the FastAPI documentation. Can you help us check if the endpoint was correctly added and if the container is running the updated code?
 
 **What the AI helped diagnose and fix:**
 - The endpoint was initially missing from `app/main.py` and was added manually.
@@ -169,14 +169,14 @@ I also provided `services/metrics.py` and `app/schemas.py` so the implementation
 - The endpoint was eventually located in Swagger; no further changes to Docker were required.
 
 **Prompt 7 (testing the target size):**
-> The endpoint returns HTTP 200 so i it must be working but when I try target sizes of 7,000, 9,000, 15,000 and 150,000 bytes both codecs always produce the same file sizes. Is this normal? Can we investigate if the quality search is working correctly?
+> The endpoint returns HTTP 200 so it must be working but when we try target sizes of 7,000, 9,000, 15,000 and 150,000 bytes both codecs always produce the same file sizes. Is this normal? Can we investigate if the quality search is working correctly?
 
 **Decision and investigation:** ChatGPT suggested testing the existing `/ffmpeg/jpeg` endpoint at quality values 2 and 31, then trying a larger target size in `/battle`. The results showed that FFmpeg changes the compressed file size correctly and that the smaller targets were below the sizes achievable with the tested quality range for this image.
 
 **Prompt 8 (documentation):**
-> The endpoint works with a larger target size. Can you help me document that the requested file size is approximate and explain the limitations of the compression settings?
+> The endpoint works with a larger target size. Can you help us document that the requested file size is approximate and explain the limitations of the compression settings?
 
-**What I changed by hand:**
+**What we changed by hand:**
 - Added the proposed code to the corresponding project files.
 - Corrected the `Form()` syntax error in `app/main.py`.
 - Added the minimum and maximum validation values for `target_size`.
@@ -214,14 +214,14 @@ I also provided `services/metrics.py` and `app/schemas.py` so the implementation
 **Tool:** ChatGPT (GPT-6)
 
 **Prompt 1 (reviewing the existing tests):**
-> We already have automated tests using pytest and FastAPI's TestClient. Can you help me review what is already implemented, identify what is missing to have a good testing for every endpoint and that the tests can also run inside Docker? I want to keep the existing project structure and avoid unnecessary changes.
+> We already have automated tests using pytest and FastAPI's TestClient. Can you help us review what is already implemented, identify what is missing to have a good testing for every endpoint and that the tests can also run inside Docker? We want to keep the existing project structure and avoid unnecessary changes.
 
-**Decision asked by the AI:** whether to install testing dependencies in the production API image or create a separate testing environment. **I chose a separate `Dockerfile.test`**, so the production API image remains unchanged.
+**Decision asked by the AI:** whether to install testing dependencies in the production API image or create a separate testing environment. **We chose a separate `Dockerfile.test`**, so the production API image remains unchanged.
 
 **Prompt 2 (testing with real FFmpeg):**
-> The existing tests pass locally but some tests simulate FFmpeg instead of running the actual program. I would like to add an integration test for `/battle` that uses the real FFmpeg container so we can verify JPEG and JPEG2000 compression and not just the mocked responses. Could you also make the tests reproducible through Docker?
+> The existing tests pass locally but some tests simulate FFmpeg instead of running the actual program. We would like to add an integration test for `/battle` that uses the real FFmpeg container so we can verify JPEG and JPEG2000 compression and not just the mocked responses. Could you also make the tests reproducible through Docker?
 
-I provided the existing `Dockerfile`, `requirements.txt`, `pytest.ini`, `.dockerignore`, and `tests/conftest.py` as context.
+We provided the existing `Dockerfile`, `requirements.txt`, `pytest.ini`, `.dockerignore`, and `tests/conftest.py` as context.
 
 **What the AI produced:**
 - `Dockerfile.test` (new): a separate Python 3.12 testing image with the project dependencies, pytest, pytest-cov, and the test files.
@@ -233,28 +233,28 @@ I provided the existing `Dockerfile`, `requirements.txt`, `pytest.ini`, `.docker
 **Prompt 3 (investigating skipped tests):**
 > The Docker test run completed with 147 passed, 2 skipped, and 99% coverage. Can we check why the two tests were skipped and whether they should also be executed?
 
-**Decision:** I investigated the skipped tests using pytest's `-rs` option. Both were skipped because FFmpeg was not installed directly in the testing container, although the separate FFmpeg service was running.
+**Decision:** We investigated the skipped tests using pytest's `-rs` option. Both were skipped because FFmpeg was not installed directly in the testing container, although the separate FFmpeg service was running.
 
-I decided to install FFmpeg in `Dockerfile.test` so the existing tests that invoke the executable directly could run as well. This does not change the production API or its use of the separate FFmpeg container.
+We decided to install FFmpeg in `Dockerfile.test` so the existing tests that invoke the executable directly could run as well. This does not change the production API or its use of the separate FFmpeg container.
 
 **Prompt 4 (reviewing AI-generated tests):**
-> The full test suite now passes, but I want to make sure the tests are actually useful and not just checking that the code runs. Could you review the existing FFmpeg tests and the AI-generated `/battle` integration test, and identify any weak or incomplete assertions?
+> The full test suite now passes, but we want to make sure the tests are actually useful and not just checking that the code runs. Could you review the existing FFmpeg tests and the AI-generated `/battle` integration test, and identify any weak or incomplete assertions?
 
-I provided `tests/test_ffmpeg.py` and `tests/test_battle_integration.py` for review.
+We provided `tests/test_ffmpeg.py` and `tests/test_battle_integration.py` for review.
 
 **Issue identified:** the initial AI-generated `/battle` API test used a mock returning predefined results. It verified the HTTP response but did not check whether `compress_to_target()` selected the output closest to the requested file size.
 
 The integration test verified that real FFmpeg returned results, but it did not directly test the target-size selection algorithm.
 
 **Prompt 5 (improving the tests):**
-> I noticed that the original tests don't verify the target-size selection logic. Could you help me add a test with controlled file sizes to check that `compress_to_target()` chooses the closest result for both JPEG and JPEG2000? I would also like to keep the tests simple and consistent with the existing code.
+> We noticed that the original tests don't verify the target-size selection logic. Could you help us add a test with controlled file sizes to check that `compress_to_target()` chooses the closest result for both JPEG and JPEG2000? We would also like to keep the tests simple and consistent with the existing code.
 
 **What the AI produced:**
 - `tests/test_battle.py` (new): two parameterized tests, one for JPEG and one for JPEG2000.
 - The tests simulate different compressed file sizes and verify that the closest result is selected.
 - They also verify the sequence of quality values tested by the binary search.
 
-**What I changed by hand:**
+**What we changed by hand:**
 - Created `Dockerfile.test` and added the `tests` service to `compose.yaml`.
 - Added `tests/test_battle_integration.py` to test `/battle` with real FFmpeg.
 - Installed FFmpeg in the testing image after identifying why two tests were skipped.
@@ -300,9 +300,9 @@ ChatGPT reviewed the README and suggested updating the endpoint table, project s
 
 The AI generated a Markdown section containing `curl` examples for all eight endpoints, including image uploads, resizing parameters, JPEG compression settings and the target file size for `/battle`.
 
-**What I changed by hand:**
+**What we changed by hand:**
 
-The initial examples assumed the image was inside `P1/images/`. I pointed out that it was actually stored in the previous seminar directory and requested updated commands using the correct relative path.
+The initial examples assumed the image was inside `P1/images/`. We pointed out that it was actually stored in the previous seminar directory and requested updated commands using the correct relative path.
 
 **Prompt 3 (architecture diagram):**
 
@@ -314,7 +314,7 @@ The AI initially generated a diagram showing the main components and their commu
 
 **Prompt 4 (architecture review and corrections):**
 
-> Help me review and understand the Mermaid diagram before including it in the README. I think the initial version does not clearly distinguish the three Docker containers from the programs running inside them. Please group FastAPI and the Python services inside the API container, `watcher.py` and FFmpeg inside the FFmpeg container, and pytest inside the temporary tests container. Represent the shared Docker volume as an independent element outside the containers. Also explain where Docker stores this volume and how the containers access it, so I can verify that the diagram is accurate.
+> Help us review and understand the Mermaid diagram before including it in the README. We think the initial version does not clearly distinguish the three Docker containers from the programs running inside them. Please group FastAPI and the Python services inside the API container, `watcher.py` and FFmpeg inside the FFmpeg container, and pytest inside the temporary tests container. Represent the shared Docker volume as an independent element outside the containers. Also explain where Docker stores this volume and how the containers access it, so we can verify that the diagram is accurate.
 
 **What the AI produced:**
 
@@ -322,25 +322,25 @@ ChatGPT explained the difference between containers and Docker-managed volumes a
 
 **Prompt 5 (clarifying the test integration):**
 
-> In the revised diagram, the arrow from the tests container to the shared volume is labelled `Integration jobs`. I do not think this label clearly explains what happens. Can you explain the relationship between the tests container and the shared volume, and suggest a more understandable label that accurately describes how the FFmpeg integration tests work?
+> In the revised diagram, the arrow from the tests container to the shared volume is labelled `Integration jobs`. We do not think this label clearly explains what happens. Can you explain the relationship between the tests container and the shared volume, and suggest a more understandable label that accurately describes how the FFmpeg integration tests work?
 
 **Decisions and changes:**
 
-After reviewing the explanation, I chose to replace `Integration jobs` with `Uses during integration tests`.
+After reviewing the explanation, we chose to replace `Integration jobs` with `Uses during integration tests`.
 
 This correction makes clear that the tests use the shared volume when exercising the FFmpeg integration, rather than suggesting that pytest directly manages all compression jobs.
 
-I also requested the separation of the three containers in the diagram because the first AI-generated version did not make their boundaries clear enough.
+We also requested the separation of the three containers in the diagram because the first AI-generated version did not make their boundaries clear enough.
 
 **Prompt 6 (README verification):**
 
-> Help me verify the `curl` examples in the README against the running application. I have started the API and FFmpeg containers using Docker Compose. Guide me through testing each endpoint, check the actual responses and generated files, and identify any differences between the documented behaviour and the implementation. Do not claim that a test has passed until I provide its result.
+> Help us verify the `curl` examples in the README against the running application. We have started the API and FFmpeg containers using Docker Compose. Guide us through testing each endpoint, check the actual responses and generated files, and identify any differences between the documented behaviour and the implementation. Do not claim that a test has passed until we provide its result.
 
 **How it was verified:**
 
 The Mermaid diagram was successfully rendered in Mermaid Live Editor after correcting a copying mistake.
 
-I manually executed the eight `curl` commands from the `P1/` directory with the API and FFmpeg containers running.
+We manually executed the eight `curl` commands from the `P1/` directory with the API and FFmpeg containers running.
 
 - `GET /health`: successful status.
 - `POST /color/rgb-to-yuv`: converted RGB (255, 0, 0) to YUV.
@@ -367,7 +367,7 @@ The final README has not yet been verified on GitHub after committing and pushin
 
 **Prompt 1 (initial infrastructure review):**
 
-> Review the Docker infrastructure of our JPEG as a Service project. I will provide the API Dockerfile, testing Dockerfile, FFmpeg Dockerfile, Docker Compose configuration and `.dockerignore`. Identify possible improvements related to image size, security, root permissions, build caching, secrets and service reliability. Do not modify the files yet. I want to understand the suggestions and decide which ones are actually useful for our project.
+> Review the Docker infrastructure of our JPEG as a Service project. We will provide the API Dockerfile, testing Dockerfile, FFmpeg Dockerfile, Docker Compose configuration and `.dockerignore`. Identify possible improvements related to image size, security, root permissions, build caching, secrets and service reliability. Do not modify the files yet. We want to understand the suggestions and decide which ones are actually useful for our project.
 
 **What the AI produced:**
 
@@ -382,17 +382,17 @@ It also identified existing good practices, including lightweight base images an
 
 **Prompt 2 (testing image size evaluation):**
 
-> The testing image is relatively large, but it includes FFmpeg and all the dependencies needed to run our automated tests. I do not think reducing its size is worth removing components that allow us to test the application properly. Considering that all 151 tests currently pass, would it make sense to reject this optimization and prioritize testing coverage instead?
+> The testing image is relatively large, but it includes FFmpeg and all the dependencies needed to run our automated tests. We do not think reducing its size is worth removing components that allow us to test the application properly. Considering that all 151 tests currently pass, would it make sense to reject this optimization and prioritize testing coverage instead?
 
 **Decision:**
 
-I decided to reject this suggestion.
+We decided to reject this suggestion.
 
-The testing image is used locally and contains dependencies required by the complete test suite. I considered preserving testing functionality more important than reducing disk usage.
+The testing image is used locally and contains dependencies required by the complete test suite. We considered preserving testing functionality more important than reducing disk usage.
 
 **Prompt 3 (understanding non-root execution):**
 
-> I am not very familiar with the difference between running Docker containers as root and non-root. Explain what root permissions mean inside a container, why they may introduce security risks and what changing to a non-root user would imply for our API, FFmpeg worker and tests. Pay particular attention to the shared `/data` volume, because all three containers need to access it.
+> We are not very familiar with the difference between running Docker containers as root and non-root. Explain what root permissions mean inside a container, why they may introduce security risks and what changing to a non-root user would imply for our API, FFmpeg worker and tests. Pay particular attention to the shared `/data` volume, because all three containers need to access it.
 
 **What the AI produced:**
 
@@ -402,7 +402,7 @@ It identified the shared Docker volume as a possible source of permission proble
 
 **Prompt 4 (investigating shared volume permissions):**
 
-> Before deciding whether to implement non-root execution, help me check the current users and permissions of our three Docker containers and the shared `/data` volume. I want to understand whether this improvement is feasible without introducing unnecessary complexity or breaking the communication between the API and FFmpeg.
+> Before deciding whether to implement non-root execution, help us check the current users and permissions of our three Docker containers and the shared `/data` volume. We want to understand whether this improvement is feasible without introducing unnecessary complexity or breaking the communication between the API and FFmpeg.
 
 **How it was investigated:**
 
@@ -414,7 +414,7 @@ We also inspected `/data` and confirmed that the shared volume was owned by `roo
 
 **Prompt 5 (deciding to implement non-root):**
 
-> I initially considered rejecting non-root execution because changing the permissions of the shared volume could affect the application. However, if this can be implemented with simple changes and without breaking existing functionality, I would prefer to improve the security of the project. Help me apply it to the three Dockerfiles, keeping the implementation simple and consistent with the existing architecture. Do not delete the shared volume, and explain how to verify the changes.
+> We initially considered rejecting non-root execution because changing the permissions of the shared volume could affect the application. However, if this can be implemented with simple changes and without breaking existing functionality, we would prefer to improve the security of the project. Help us apply it to the three Dockerfiles, keeping the implementation simple and consistent with the existing architecture. Do not delete the shared volume, and explain how to verify the changes.
 
 **What the AI produced:**
 
@@ -422,11 +422,11 @@ ChatGPT proposed creating a non-root user with UID 10001 in the three Docker ima
 
 It also explained how to adjust ownership of the existing shared volume without deleting it.
 
-**What I changed by hand:**
+**What we changed by hand:**
 
-I applied the suggested Dockerfile changes, rebuilt the images and adjusted the shared volume permissions.
+We applied the suggested Dockerfile changes, rebuilt the images and adjusted the shared volume permissions.
 
-I then manually checked the user identity in all three containers.
+We then manually checked the user identity in all three containers.
 
 **How it was verified:**
 
@@ -438,11 +438,11 @@ The automated test suite completed successfully: 151 passed, 0 skipped, 99% cove
 
 **Prompt 6 (reviewing API port exposure):**
 
-> The AI suggested restricting the API port to `127.0.0.1`, but I am concerned that this could prevent other people from accessing the running service. Explain the difference between running the project locally on another computer and connecting to an API running on someone else's machine. I want to decide whether restricting the port makes sense for our project.
+> The AI suggested restricting the API port to `127.0.0.1`, but we are concerned that this could prevent other people from accessing the running service. Explain the difference between running the project locally on another computer and connecting to an API running on someone else's machine. We want to decide whether restricting the port makes sense for our project.
 
 **Decision:**
 
-I decided to reject this suggestion.
+We decided to reject this suggestion.
 
 Restricting the API to localhost would reduce network exposure, but it would also prevent other devices from accessing the running API.
 
@@ -450,7 +450,7 @@ We kept the existing `8000:8000` port mapping to preserve the possibility of rem
 
 **Prompt 7 (FFmpeg worker readiness):**
 
-> I would like to investigate the suggestion of adding a healthcheck to the FFmpeg container. At the moment, Docker Compose starts the FFmpeg service before the API, but this does not necessarily mean that the watcher is working correctly. Review our `watcher.py` implementation and suggest a simple way to detect whether it is still running and processing its loop, without changing how jobs are handled.
+> We would like to investigate the suggestion of adding a healthcheck to the FFmpeg container. At the moment, Docker Compose starts the FFmpeg service before the API, but this does not necessarily mean that the watcher is working correctly. Review our `watcher.py` implementation and suggest a simple way to detect whether it is still running and processing its loop, without changing how jobs are handled.
 
 **What the AI produced:**
 
@@ -460,7 +460,7 @@ The proposed implementation updates `/tmp/watcher-heartbeat` during each loop it
 
 **Prompt 8 (healthcheck integration and verification):**
 
-> Help me add the proposed healthcheck to Docker Compose and update `depends_on` so that the API and tests wait until the FFmpeg service is healthy. Keep the implementation simple and avoid unnecessary dependencies. Then explain how to verify the health status and check that `/battle` and the existing automated tests still work.
+> Help us add the proposed healthcheck to Docker Compose and update `depends_on` so that the API and tests wait until the FFmpeg service is healthy. Keep the implementation simple and avoid unnecessary dependencies. Then explain how to verify the health status and check that `/battle` and the existing automated tests still work.
 
 **What the AI produced:**
 
@@ -470,11 +470,11 @@ ChatGPT proposed:
 - Using `condition: service_healthy` for the API and testing services.
 - Rebuilding the containers and verifying the reported health state.
 
-**What I changed by hand:**
+**What we changed by hand:**
 
-I updated `ffmpeg/watcher.py` and `compose.yaml` using the proposed changes.
+We updated `ffmpeg/watcher.py` and `compose.yaml` using the proposed changes.
 
-I rebuilt and restarted the Docker services and manually executed the verification commands.
+We rebuilt and restarted the Docker services and manually executed the verification commands.
 
 **How it was verified:**
 
@@ -494,7 +494,7 @@ We did not perform a controlled failure test of the heartbeat mechanism. Therefo
 
 **Prompt 9 (image size comparison and final review):**
 
-> We have completed the non-root and FFmpeg healthcheck improvements. Help me compare the Docker image sizes before and after the changes and prepare an AI_REVIEW.md document. For each suggestion, clearly state whether it was accepted, rejected or already implemented, and explain the reasons. Include only changes and verification results that we actually performed.
+> We have completed the non-root and FFmpeg healthcheck improvements. Help us compare the Docker image sizes before and after the changes and prepare an AI_REVIEW.md document. For each suggestion, clearly state whether it was accepted, rejected or already implemented, and explain the reasons. Include only changes and verification results that we actually performed.
 
 **How it was verified:**
 
@@ -522,7 +522,7 @@ Other suggestions were rejected or kept unchanged after evaluating their benefit
 ### Security attack brainstorming and execution
 
 - **Tool:** ChatGPT
-- **Prompt:** "Help me attack my own local JPEG-as-a-Service API for Exercise 10. Suggest practical requests that could break it, including huge or corrupted images, malicious filenames and concurrent requests. I want to actually run the attacks, inspect their responses and avoid unnecessary risk to my low-memory Mac."
+- **Prompt:** "Help us attack our own local JPEG-as-a-Service API for Exercise 10. Suggest practical requests that could break it, including huge or corrupted images, malicious filenames and concurrent requests. We want to actually run the attacks, inspect their responses and avoid unnecessary risk to our low-memory Mac."
 - **Decisions:** Test only the local API, use controlled requests where possible, distinguish expected HTTP errors from genuine vulnerabilities, and avoid treating HTTP 200 as proof of output correctness.
 - **What AI produced:** Suggested curl commands and image-input experiments covering invalid uploads, path-like filenames, invalid dimensions, small and unusual images, and concurrent requests.
 - **Hand changes:** Executed the requests locally, inspected the HTTP statuses and shared the results for interpretation. The 100-request batch used a maximum concurrency of five (`xargs -P 5`).
@@ -531,7 +531,7 @@ Other suggestions were rejected or kept unchanged after evaluating their benefit
 ### Implementing and testing an upload-size limit
 
 - **Tool:** ChatGPT
-- **Prompt (paraphrased):** "The assignment specifically mentions upload-size limits, file-type validation, filename sanitisation and FFmpeg timeouts. Which protection are we missing? Help me test an oversized upload, implement a simple fix consistent with our code and verify it."
+- **Prompt (paraphrased):** "The assignment specifically mentions upload-size limits, file-type validation, filename sanitisation and FFmpeg timeouts. Which protection are we missing? Help us test an oversized upload, implement a simple fix consistent with our code and verify it."
 - **Decisions:** Add a 20 MiB upload limit in the shared `read_upload()` function instead of implementing separate checks in each endpoint. Reject oversized files with HTTP 413 before image decoding.
 - **What AI produced:** A small change to `app/main.py` using `MAX_UPLOAD_BYTES + 1` bytes to detect oversized uploads, a curl reproduction with a 21 MiB file, and a pytest regression test.
 - **Hand changes:** Applied the size check and test, rebuilt the Docker images, corrected the test placement from `TestBattle` to `TestResize`, and executed the verification commands. Also investigated a transient connection reset by inspecting the container status, health endpoint and logs.
@@ -540,7 +540,7 @@ Other suggestions were rejected or kept unchanged after evaluating their benefit
 ### FFmpeg timeout attack
 
 - **Tool:** ChatGPT
-- **Prompt (paraphrased):** "We have finished the upload-size fix and the tests pass. Should we attack anything else from the assignment? Help me inspect our FFmpeg timeout implementation and test it safely using a real request."
+- **Prompt (paraphrased):** "We have finished the upload-size fix and the tests pass. Should we attack anything else from the assignment? Help us inspect our FFmpeg timeout implementation and test it safely using a real request."
 - **Decisions:** Keep the normal API configuration unchanged and force a timeout only in a temporary test container using `FFMPEG_TIMEOUT=0`.
 - **What AI produced:** Instructions to inspect `services/ffmpeg.py` and a short Python TestClient command exercising `/ffmpeg/resize` under a zero-second timeout.
 - **Hand changes:** Inspected the timeout implementation and executed the suggested test locally.
@@ -557,9 +557,9 @@ Other suggestions were rejected or kept unchanged after evaluating their benefit
 
 - **Tool:** Codex (OpenAI).
 - **Prompt:** "In the existing P1 project, implement a new FastAPI endpoint that accepts a video file and uses ffprobe with JSON output to return at least five relevant video properties (for example: codec, profile, bitrate, fps, pixel format and duration). Add appropriate tests and verify that the endpoint works. Do not modify unrelated functionality. Explain the changes made and report the test results."
-- **Decisions:** I used the same task twice, first without context and then in a new conversation with `AI_CONTEXT.md`. I saved both implementations in separate Git branches so I could compare them.
+- **Decisions:** We used the same task twice, first without context and then in a new conversation with `AI_CONTEXT.md`. We saved both implementations in separate Git branches so we could compare them.
 - **What AI produced:** Both implementations created `/video/info` using the existing FFmpeg worker, with different approaches to metadata parsing, error handling and testing.
-- **Hand changes:** I compared the Git differences and ran the tests for both versions using Docker.
+- **Hand changes:** We compared the Git differences and ran the tests for both versions using Docker.
 - **Verification:** The version without context passed 155 tests, while the version with context passed 158 tests. Both had zero failures. The full comparison is documented in `AI_CONTEXT_COMPARISON.md`.
 
 ### S2 MPEG-4 Lab — Exercise 2
@@ -639,3 +639,36 @@ for mode in 4:4:4 4:2:2 4:2:0; do
     ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,nb_frames:format=size,duration "$output"
 done
 ```
+
+
+### Exercise 4 — Video info verification
+
+The `/video/info` endpoint was implemented during Exercise 1 using Codex.
+
+We tested it with `videos/bbb_20s.mp4` using:
+
+```bash
+curl -sS -X POST http://localhost:8000/video/info \
+  -F 'file=@videos/bbb_20s.mp4' \
+  | python3 -m json.tool
+```
+
+**Example JSON response:**
+
+```json
+{
+  "codec": "h264",
+  "profile": "Constrained Baseline",
+  "width": 640,
+  "height": 359,
+  "pixel_format": "yuv420p",
+  "bitrate": 1511661,
+  "duration": 20.0,
+  "fps": 24.0
+}
+```
+
+The endpoint successfully returned eight video properties using ffprobe.
+
+The complete test suite also passed with Docker: 158 tests passed after implementing the endpoint.
+
