@@ -19,7 +19,7 @@ from services.chroma import ChromaSubsampler
 from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
-from app.schemas import BattleResult, VideoInfo
+from app.schemas import BattleResult, VideoInfo, VideoTracks
 from services import battle
 
 # The application object. Uvicorn (the web server that `fastapi run` starts)
@@ -253,3 +253,9 @@ def video_multitrack(file: UploadFile):
     mp4 = call_video_job(file, ffmpeg.multitrack_video)
     return Response(content=mp4, media_type="video/mp4",
                     headers={"Content-Disposition": 'attachment; filename="multitrack.mp4"'})
+
+
+@app.post("/video/tracks", response_model=VideoTracks)
+def video_tracks(file: UploadFile):
+    """List all streams and count video, audio and subtitle tracks."""
+    return call_video_job(file, ffmpeg.video_tracks)

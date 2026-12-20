@@ -742,3 +742,59 @@ index=3|codec_name=ac3|codec_type=audio|channels=2|channel_layout=stereo|duratio
 We confirmed exactly four streams and a 20-second video track. We measured 96,081 bit/s for MP3, about 25% below the original audio bitrate. We measured 19.994667 seconds for AC-3, about 5.3 ms shorter than the video.
 
 We ran `.venv/bin/python -m pytest -q -rs` locally. We recorded 173 passes and one skip for the Docker-only battle test. In `tests/test_video.py` we checked validation failures and converted a generated 21-second clip with 80 kb/s target AAC audio. We verified trimming, stream count, codecs, channel layouts and the lower measured MP3 bitrate with ffprobe.
+
+### S2 MPEG-4 Lab — Exercise 6 — Track Counter
+
+**Our prompt to Codex**
+
+> Implement Exercise 6 — Track Counter in our existing S2 FastAPI project.
+>
+> Create a new endpoint `POST /video/tracks` that accepts an uploaded video and uses ffprobe through our existing FFmpeg worker architecture.
+>
+> The endpoint should return JSON containing:
+>
+> - The total number of tracks.
+> - The number of video, audio and subtitle tracks.
+> - A list of tracks with their index, type and codec.
+>
+> Reuse existing functionality where appropriate. Add input validation and automated tests without modifying unrelated functionality.
+>
+> Verify the endpoint with `videos/bbb_multitrack.mp4`, generated in Exercise 5. The expected result is 4 tracks: 1 video (H.264) and 3 audio (AAC, MP3 and AC-3).
+>
+> Document the prompt, implementation, tests and a real example JSON response in `PROMPTS.md`. Use first-person plural ("we") throughout the documentation.
+>
+> Do not commit or push changes.
+
+**Our implementation**
+
+We added `POST /video/tracks` in `app/main.py` and defined the response models in `app/schemas.py`. We reused the upload handler and shared the ffprobe job and video selection logic with Exercise 5 in `services/ffmpeg.py`. We inspect all streams in one worker job without re-encoding the file.
+
+We preserve ffprobe's stream indices and include every stream in the total and list. We count video, audio and subtitle streams separately. We return `null` for an unavailable codec. We reject missing files (422), uploads over 20 MiB (413), and empty, unreadable or non-video uploads (400). We require a video stream beyond any attached cover art.
+
+**Our tests and verification**
+
+We ran `.venv/bin/python -m pytest -q -rs` from P1 and recorded 181 passes and one skip for the Docker-only battle test. We tested the generated Exercise 5 output with the real local worker. We also tested subtitles, data streams, nonconsecutive indices, missing codec metadata, invalid uploads and malformed probe responses.
+
+We uploaded `videos/bbb_multitrack.mp4` using FastAPI TestClient and the local watcher. We checked each index, type and codec against a separate ffprobe run. We can repeat both checks with the API running from P1.
+
+```sh
+curl -fsS -F file=@videos/bbb_multitrack.mp4 http://localhost:8000/video/tracks
+ffprobe -v error -show_entries stream=index,codec_type,codec_name -of json videos/bbb_multitrack.mp4
+```
+
+We received HTTP 200 with the following JSON.
+
+```json
+{
+  "total_tracks": 4,
+  "video_tracks": 1,
+  "audio_tracks": 3,
+  "subtitle_tracks": 0,
+  "tracks": [
+    {"index": 0, "type": "video", "codec": "h264"},
+    {"index": 1, "type": "audio", "codec": "aac"},
+    {"index": 2, "type": "audio", "codec": "mp3"},
+    {"index": 3, "type": "audio", "codec": "ac3"}
+  ]
+}
+```

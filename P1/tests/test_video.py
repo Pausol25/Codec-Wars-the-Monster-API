@@ -173,6 +173,17 @@ def test_multitrack_video(real_worker, tmp_path):
     assert response.headers["content-type"] == "video/mp4"
     output = tmp_path / "result.mp4"
     output.write_bytes(response.content)
+    report = tracks(response.content)
+    assert report.status_code == 200
+    assert report.json() == {
+        "total_tracks": 4, "video_tracks": 1, "audio_tracks": 3, "subtitle_tracks": 0,
+        "tracks": [
+            {"index": 0, "type": "video", "codec": "h264"},
+            {"index": 1, "type": "audio", "codec": "aac"},
+            {"index": 2, "type": "audio", "codec": "mp3"},
+            {"index": 3, "type": "audio", "codec": "ac3"},
+        ],
+    }
     video, aac, mp3, ac3 = probe(output)
     assert video["codec_name"] == "h264"
     assert float(video["duration"]) == pytest.approx(20)
@@ -186,3 +197,44 @@ def test_multitrack_video(real_worker, tmp_path):
                     str(silent)], check=True)
     assert multitrack(silent.read_bytes()).status_code == 400
     assert multitrack(b"invalid").status_code == 400
+
+
+def tracks(data):
+    return client.post("/video/tracks", files={"file": ("clip.mp4", data, "video/mp4")})
+
+
+def test_tracks_upload_validation(monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
+    assert client.post("/video/tracks").status_code == 422
+    assert tracks(b"").status_code == 400
+    assert tracks(b"12345").status_code == 413
+
+
+@pytest.mark.parametrize("report, status", [
+    (b'{"streams":[]}', 400),
+    (b'{"streams":[{"index":0,"codec_type":"audio"}]}', 400),
+    (b'{"streams":[{"index":0,"codec_type":"video","disposition":{"attached_pic":1}}]}', 400),
+    (b'{"streams":[{"index":0,"codec_type":"video"}],"format":{"format_name":"png_pipe"}}', 400),
+    (b'invalid JSON', 502),
+    (b'{"streams":[{}]}', 502),
+])
+def test_tracks_probe_errors(monkeypatch, report, status):
+    monkeypatch.setattr(ffmpeg, "run_job", lambda *args, **kwargs: report)
+    assert tracks(b"clip").status_code == status
+
+
+def test_tracks_subtitles_and_data(monkeypatch):
+    streams = [
+        {"index": 0, "codec_type": "video", "codec_name": "h264"},
+        {"index": 2, "codec_type": "subtitle", "codec_name": "mov_text"},
+        {"index": 3, "codec_type": "data"},
+    ]
+    monkeypatch.setattr(ffmpeg, "run_job", lambda *a, **kw: json.dumps({"streams": streams}))
+    assert tracks(b"clip").json() == {
+        "total_tracks": 3, "video_tracks": 1, "audio_tracks": 0, "subtitle_tracks": 1,
+        "tracks": [
+            {"index": 0, "type": "video", "codec": "h264"},
+            {"index": 2, "type": "subtitle", "codec": "mov_text"},
+            {"index": 3, "type": "data", "codec": None},
+        ],
+    }

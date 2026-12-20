@@ -226,20 +226,60 @@ def convert_chroma(data, subsampling):
     return run_job({"input": data}, args, "chroma.mp4")
 
 
-def multitrack_video(data):
+def _probe_streams(data, entries):
     probe_args = [
         "-v", "error", "-protocol_whitelist", "file",
-        "-show_entries", "stream=index,codec_type,duration,bit_rate:stream_disposition=attached_pic",
+        "-show_entries", entries,
         "-of", "json", "-o", "probe.json", "input",
     ]
     raw = run_job({"input": data}, probe_args, "probe.json", probe=True)
     try:
-        streams = json.loads(raw)["streams"]
+        report = json.loads(raw)
+        streams = report["streams"]
+        name = report.get("format", {}).get("format_name", "")
+        if not isinstance(streams, list) or any(
+            not isinstance(s, dict) or not isinstance(s.get("index"), int) for s in streams
+        ):
+            raise ValueError("Invalid stream list")
     except (ValueError, KeyError, TypeError) as error:
         raise FFmpegError("Invalid ffprobe report") from error
 
-    video = next((s for s in streams if s["codec_type"] == "video"
-                  and not s.get("disposition", {}).get("attached_pic")), None)
+    return streams, name
+
+
+def _first_video_stream(streams):
+    return next((
+        s for s in streams
+        if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")
+    ), None)
+
+
+def video_tracks(data):
+    streams, name = _probe_streams(
+        data, "stream=index,codec_type,codec_name:stream_disposition=attached_pic:format=format_name"
+    )
+    if name.startswith("image2") or name.endswith("_pipe") or not _first_video_stream(streams):
+        raise InvalidVideo("No video stream found")
+
+    tracks = [
+        {"index": s["index"], "type": s.get("codec_type", "unknown"), "codec": s.get("codec_name")}
+        for s in streams
+    ]
+    types = [track["type"] for track in tracks]
+    return {
+        "total_tracks": len(tracks),
+        "video_tracks": types.count("video"),
+        "audio_tracks": types.count("audio"),
+        "subtitle_tracks": types.count("subtitle"),
+        "tracks": tracks,
+    }
+
+
+def multitrack_video(data):
+    streams, _ = _probe_streams(
+        data, "stream=index,codec_type,duration,bit_rate:stream_disposition=attached_pic"
+    )
+    video = _first_video_stream(streams)
     audio = next((s for s in streams if s["codec_type"] == "audio"), None)
     if not video or not audio:
         raise InvalidVideo("Both video and audio are required")
