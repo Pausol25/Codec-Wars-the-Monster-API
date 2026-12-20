@@ -593,3 +593,49 @@ To repeat with the API running, run these commands from P1.
 curl -f -F file=@videos/bbb_20s.mp4 -F width=320 -F height=180 http://localhost:8000/video/resize -o resized.mp4
 ffprobe -v error -show_entries stream=codec_name,width,height:format=duration resized.mp4
 ```
+
+### S2 MPEG-4 Lab — Exercise 3
+
+**Prompt given to Codex**
+
+> Implement Exercise 3 of the S2 MPEG-4 Lab in our existing FastAPI project.
+>
+> Create an endpoint that accepts an uploaded video and converts its chroma subsampling to one of these formats: 4:4:4, 4:2:2 or 4:2:0, using FFmpeg through the existing worker.
+>
+> Use the same video codec and encoding settings for all three formats so we can compare their file sizes fairly. The endpoint should return the converted video.
+>
+> Add input validation and appropriate tests. Use `videos/bbb_20s.mp4` to verify the output pixel formats with ffprobe and compare the file sizes.
+>
+> Follow the existing architecture and do not modify unrelated functionality.
+>
+> Document the prompt, implementation, results and file-size comparison in PROMPTS.md.
+
+**Implementation**
+
+Added `POST /video/chroma` in `app/main.py`. Send multipart fields `file` and `subsampling` to download `chroma.mp4`. Missing fields or unsupported modes return 422, empty or unreadable videos return 400, and uploads over 20 MiB return 413.
+
+In `services/ffmpeg.py`, the existing worker probes the input and encodes the first video stream with libx264 (H.264), medium preset and CRF 23. The first audio stream, if present, uses AAC at 128 kb/s. Only the requested pixel format changes between runs. All modes pad odd dimensions to even values for 4:2:0 compatibility. This added one black row at the bottom of the 640×359 sample without stretching it.
+
+**Verification and file sizes**
+
+Submitted `videos/bbb_20s.mp4` through FastAPI TestClient and the local worker three times. All returned HTTP 200. Independent ffprobe inspection confirmed 640×360 H.264 video, 480 frames, AAC audio and 20.016 seconds in every MP4.
+
+| Subsampling | ffprobe pixel format | MP4 size (bytes) | Relative to 4:2:0 |
+|---|---|---:|---:|
+| 4:4:4 | yuv444p | 1,659,620 | −1.32% |
+| 4:2:2 | yuv422p | 1,834,944 | +9.11% |
+| 4:2:0 | yuv420p | 1,681,765 | baseline |
+
+For this clip, 4:4:4 was 22,145 bytes smaller than 4:2:0 and 4:2:2 was the largest. The source already uses yuv420p, so upsampling cannot recover missing color detail. CRF encoding varies the bitrate with the content and encoder decisions. Raw chroma sample counts alone do not predict compressed file sizes. These figures include audio and MP4 overhead.
+
+Local `.venv/bin/python -m pytest -q -rs` passed 167 tests. The container-only battle test was skipped. New tests cover input validation, all three pixel formats, H.264, MP4 responses, duration and padding of odd dimensions.
+
+To reproduce from P1 with the API running, use the following loop.
+
+```sh
+for mode in 4:4:4 4:2:2 4:2:0; do
+    output="chroma-${mode//:/}.mp4"
+    curl -fsS -F file=@videos/bbb_20s.mp4 -F "subsampling=$mode" http://localhost:8000/video/chroma -o "$output" &&
+    ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,nb_frames:format=size,duration "$output"
+done
+```

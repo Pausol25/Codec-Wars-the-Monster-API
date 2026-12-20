@@ -209,3 +209,18 @@ def resize_video(data, width, height):
         "resized.mp4",
     ]
     return run_job({"input": data}, args, "resized.mp4")
+
+
+def convert_chroma(data, subsampling):
+    pixel_format = {"4:4:4": "yuv444p", "4:2:2": "yuv422p", "4:2:0": "yuv420p"}[subsampling]
+    video_info(data)
+    # Use the same even frame size for every mode, including 4:2:0.
+    args = [
+        "-protocol_whitelist", "file", "-i", "input",
+        "-map", "0:V:0", "-map", "0:a:0?",
+        "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+        "-pix_fmt", pixel_format, "-c:a", "aac", "-b:a", "128k",
+        "chroma.mp4",
+    ]
+    return run_job({"input": data}, args, "chroma.mp4")

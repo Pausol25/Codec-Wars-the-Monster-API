@@ -6,7 +6,7 @@
 # and compression logic lives in services/.
 
 import math
-from typing import Annotated
+from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -228,3 +228,17 @@ def video_resize(
     mp4 = call_video_job(file, ffmpeg.resize_video, width, height)
     return Response(content=mp4, media_type="video/mp4",
                     headers={"Content-Disposition": 'attachment; filename="resized.mp4"'})
+
+
+@app.post("/video/chroma", response_class=Response, responses={
+    200: {"content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}},
+    **FFMPEG_ERRORS,
+})
+def video_chroma(
+    file: UploadFile,
+    subsampling: Annotated[Literal["4:4:4", "4:2:2", "4:2:0"], Form()],
+):
+    """Convert chroma subsampling, padding odd dimensions to the next even size."""
+    mp4 = call_video_job(file, ffmpeg.convert_chroma, subsampling)
+    return Response(content=mp4, media_type="video/mp4",
+                    headers={"Content-Disposition": 'attachment; filename="chroma.mp4"'})
