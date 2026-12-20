@@ -56,3 +56,14 @@ class BattleResult(BaseModel):
     target_size_bytes: int
     jpeg: BattleCodecResult
     jpeg2000: BattleCodecResult
+
+
+class VideoInfo(BaseModel):
+    codec: str | None
+    profile: str | None
+    width: int | None
+    height: int | None
+    pixel_format: str | None
+    bitrate: int | None = Field(description="Video stream bitrate in bits per second")
+    duration: float | None = Field(description="Duration in seconds")
+    fps: float | None

@@ -545,3 +545,19 @@ Other suggestions were rejected or kept unchanged after evaluating their benefit
 - **What AI produced:** Instructions to inspect `services/ffmpeg.py` and a short Python TestClient command exercising `/ffmpeg/resize` under a zero-second timeout.
 - **Hand changes:** Inspected the timeout implementation and executed the suggested test locally.
 - **Verification:** The request returned HTTP 504 with the message `No answer from the FFmpeg container after 0 s`. This verifies the API timeout response, but not termination of an FFmpeg process already running.
+
+
+## Video metadata endpoint
+
+- Codex was asked to implement and test a FastAPI video upload endpoint returning at least five properties from ffprobe JSON.
+- Added `POST /video/info` using the existing worker queue. Verified all eight fields with a generated MP4 and local FFmpeg and ffprobe.
+- Local pytest run passed 157 tests. The container-only battle test was skipped.
+
+### Exercise 1 — AI context experiment
+
+- **Tool:** Codex (OpenAI).
+- **Prompt:** "In the existing P1 project, implement a new FastAPI endpoint that accepts a video file and uses ffprobe with JSON output to return at least five relevant video properties (for example: codec, profile, bitrate, fps, pixel format and duration). Add appropriate tests and verify that the endpoint works. Do not modify unrelated functionality. Explain the changes made and report the test results."
+- **Decisions:** I used the same task twice, first without context and then in a new conversation with `AI_CONTEXT.md`. I saved both implementations in separate Git branches so I could compare them.
+- **What AI produced:** Both implementations created `/video/info` using the existing FFmpeg worker, with different approaches to metadata parsing, error handling and testing.
+- **Hand changes:** I compared the Git differences and ran the tests for both versions using Docker.
+- **Verification:** The version without context passed 155 tests, while the version with context passed 158 tests. Both had zero failures. The full comparison is documented in `AI_CONTEXT_COMPARISON.md`.

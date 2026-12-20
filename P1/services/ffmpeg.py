@@ -3,6 +3,7 @@
 # volume, and this module waits for the result (see ffmpeg/watcher.py for
 # the other side and the folder protocol).
 
+from fractions import Fraction
 import io
 import json
 import os
@@ -35,7 +36,7 @@ def _default_timeout():
     return float(os.environ.get("FFMPEG_TIMEOUT", "30"))
 
 
-def run_job(files, args, output, timeout=None, data_dir=None):
+def run_job(files, args, output, timeout=None, data_dir=None, *, probe=False):
     """Send one ffmpeg run to the FFmpeg container and wait for it.
 
     files:  {file name: bytes} written next to the job (the inputs)
@@ -55,7 +56,7 @@ def run_job(files, args, output, timeout=None, data_dir=None):
         with open(os.path.join(tmp, name), "wb") as f:
             f.write(content)
     with open(os.path.join(tmp, "job.json"), "w") as f:
-        json.dump({"args": args}, f)
+        json.dump({"args": args, "probe": probe}, f)
     # 2. ...and publish it in one atomic step, so it is never seen half-written
     os.makedirs(os.path.dirname(ready), exist_ok=True)
     os.rename(tmp, ready)
@@ -75,6 +76,8 @@ def run_job(files, args, output, timeout=None, data_dir=None):
         if result.get("error"):
             raise FFmpegError(result["error"])
         if result.get("returncode") != 0:
+            if probe:
+                raise InvalidVideo("Cannot read video file")
             last_line = (result.get("stderr") or "").strip().splitlines()[-1:] or ["unknown error"]
             raise FFmpegError(f"ffmpeg failed: {last_line[0]}")
         with open(os.path.join(done, output), "rb") as f:
@@ -153,3 +156,41 @@ def jpeg2000_args(input_name, output_name, quality):
         *SINGLE_IMAGE,
         output_name,
     ]
+
+class InvalidVideo(ValueError):
+    """The uploaded file cannot be read as video."""
+
+
+def video_info(data):
+    args = [
+        "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
+        "-show_entries", "stream=codec_name,profile,width,height,pix_fmt,avg_frame_rate,"
+        "bit_rate,duration:format=format_name,duration",
+        "-of", "json", "-o", "probe.json", "input",
+    ]
+    raw = run_job({"input": data}, args, "probe.json", probe=True)
+    try:
+        report = json.loads(raw)
+    except ValueError as error:
+        raise FFmpegError("Invalid ffprobe JSON") from error
+
+    container = report.get("format", {})
+    name = container.get("format_name", "")
+    if not report.get("streams") or name.startswith("image2") or name.endswith("_pipe"):
+        raise InvalidVideo("No video stream found")
+
+    stream = report["streams"][0]
+    try:
+        fps = float(Fraction(stream.get("avg_frame_rate", "0/0")))
+    except (ValueError, ZeroDivisionError):
+        fps = None
+    return {
+        "codec": stream.get("codec_name"),
+        "profile": stream.get("profile"),
+        "width": stream.get("width"),
+        "height": stream.get("height"),
+        "pixel_format": stream.get("pix_fmt"),
+        "bitrate": stream.get("bit_rate"),
+        "duration": stream.get("duration", container.get("duration")),
+        "fps": fps,
+    }

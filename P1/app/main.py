@@ -19,7 +19,7 @@ from services.chroma import ChromaSubsampler
 from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
-from app.schemas import BattleResult
+from app.schemas import BattleResult, VideoInfo
 from services import battle
 
 # The application object. Uvicorn (the web server that `fastapi run` starts)
@@ -196,3 +196,16 @@ def compare_codecs(
 
     result = call_ffmpeg(battle.battle, image, target_size)
     return BattleResult(**result)
+
+@app.post("/video/info", response_model=VideoInfo)
+def video_info(file: UploadFile):
+    """Inspect the first video stream. Unavailable properties are null."""
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Video file is too large (maximum 20 MiB)")
+    if not data:
+        raise HTTPException(400, "Empty video file")
+    try:
+        return call_ffmpeg(ffmpeg.video_info, data)
+    except ffmpeg.InvalidVideo as error:
+        raise HTTPException(400, str(error)) from error
