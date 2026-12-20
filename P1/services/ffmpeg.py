@@ -309,3 +309,25 @@ def multitrack_video(data):
         "-ar:a", "48000", "multitrack.mp4",
     ]
     return run_job({"input": data}, args, "multitrack.mp4")
+
+
+def motion_vectors(data):
+    # codecview silently passes frames through if the decoder exports no vectors.
+    probe_args = [
+        "-v", "error", "-protocol_whitelist", "file", "-flags2", "+export_mvs",
+        "-select_streams", "V:0", "-show_entries", "frame_side_data=side_data_type",
+        "-of", "csv=p=0", "-o", "frames.csv", "input",
+    ]
+    frames = run_job({"input": data}, probe_args, "frames.csv", probe=True)
+    if b"Motion vectors" not in frames:
+        raise InvalidVideo("No motion vectors available from the video decoder")
+
+    # Draw on the decoded frames before padding or other filters can drop side data.
+    args = [
+        "-protocol_whitelist", "file", "-flags2", "+export_mvs", "-i", "input",
+        "-map", "0:V:0", "-map", "0:a:0?",
+        "-vf", "codecview=mv=pf+bf+bb,pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0",
+        "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        "motion-vectors.mp4",
+    ]
+    return run_job({"input": data}, args, "motion-vectors.mp4")

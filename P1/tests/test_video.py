@@ -2,6 +2,7 @@ import json
 import shutil
 import subprocess
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -238,3 +239,57 @@ def test_tracks_subtitles_and_data(monkeypatch):
             {"index": 3, "type": "data", "codec": None},
         ],
     }
+
+
+def motion_vectors(data):
+    return client.post("/video/motion-vectors", files={"file": ("clip.mp4", data, "video/mp4")})
+
+
+def test_motion_vectors_upload_validation(monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
+    assert client.post("/video/motion-vectors").status_code == 422
+    assert motion_vectors(b"").status_code == 400
+    assert motion_vectors(b"12345").status_code == 413
+
+
+@pytest.mark.skipif(not shutil.which("ffprobe"), reason="ffprobe unavailable")
+def test_motion_vectors(real_worker, tmp_path):
+    source = tmp_path / "source.mp4"
+    output = tmp_path / "overlay.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=12",
+        "-t", "1", "-c:v", "libx264", str(source),
+    ], check=True)
+    response = motion_vectors(source.read_bytes())
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "video/mp4"
+    assert response.content[4:8] == b"ftyp"
+    output.write_bytes(response.content)
+
+    def grayscale(path, video_filter):
+        raw = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-flags2", "+export_mvs", "-i", str(path),
+            "-vf", video_filter, "-pix_fmt", "gray", "-f", "rawvideo", "-",
+        ])
+        return np.frombuffer(raw, dtype=np.uint8).astype(np.int16)
+
+    # Check pixels where codecview drew vectors, allowing for H.264 compression.
+    plain = grayscale(source, "null")
+    reference = grayscale(source, "codecview=mv=pf+bf+bb")
+    actual = grayscale(output, "null")
+    mask = np.abs(reference - plain) > 40
+    assert mask.any()
+    assert np.abs(actual - reference)[mask].mean() < np.abs(actual - plain)[mask].mean()
+
+
+@pytest.mark.skipif(not shutil.which("ffprobe"), reason="ffprobe unavailable")
+def test_motion_vectors_unavailable(real_worker, tmp_path):
+    clip = tmp_path / "intra.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=5",
+        "-t", "1", "-c:v", "libx264", "-g", "1", str(clip),
+    ], check=True)
+    response = motion_vectors(clip.read_bytes())
+    assert response.status_code == 400
+    assert "No motion vectors" in response.json()["detail"]
+    assert motion_vectors(b"invalid").status_code == 400

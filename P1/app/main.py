@@ -259,3 +259,14 @@ def video_multitrack(file: UploadFile):
 def video_tracks(file: UploadFile):
     """List all streams and count video, audio and subtitle tracks."""
     return call_video_job(file, ffmpeg.video_tracks)
+
+
+@app.post("/video/motion-vectors", response_class=Response, responses={
+    200: {"content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}},
+    **FFMPEG_ERRORS,
+})
+def video_motion_vectors(file: UploadFile):
+    """Overlay decoder-exported motion vectors from P and B frames."""
+    mp4 = call_video_job(file, ffmpeg.motion_vectors)
+    return Response(content=mp4, media_type="video/mp4",
+                    headers={"Content-Disposition": 'attachment; filename="motion-vectors.mp4"'})

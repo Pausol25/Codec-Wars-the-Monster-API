@@ -798,3 +798,87 @@ We received HTTP 200 with the following JSON.
   ]
 }
 ```
+
+### S2 MPEG-4 Lab — Exercise 7 — Motion Vectors Visualization
+
+**Our exact initial prompt**
+
+```text
+Implement Exercise 7 — Motion Vectors Visualization in our existing S2 FastAPI project.
+
+
+
+Create an endpoint `POST /video/motion-vectors` that accepts an uploaded video and returns an MP4 with motion vectors visually overlaid on the frames.
+
+
+
+Use FFmpeg and our existing FastAPI + FFmpeg worker architecture. Reuse existing functionality where appropriate.
+
+
+
+The visualization must display actual motion vectors from the video codec, not simulated or randomly generated arrows.
+
+
+
+Use `videos/bbb_20s.mp4` as our test input.
+
+
+
+Add appropriate validation and automated tests without modifying unrelated functionality.
+
+
+
+IMPORTANT FOR OUR LAB REPORT:
+
+- Record this exact initial prompt in `PROMPTS.md`.
+- Record any errors encountered during the first implementation or test, including the actual error message.
+- If the first attempt works, explicitly state that no error occurred. Do not invent an error.
+- Document any subsequent fixes, commands and verification results.
+- Use first-person plural ("we") throughout the documentation.
+
+Do not commit or push changes.
+```
+
+**Our first attempt**
+
+We checked the available filters with `ffmpeg -hide_banner -h filter=codecview` and inspected the input with ffprobe. We used local FFmpeg 9.0.2. We submitted `videos/bbb_20s.mp4` through FastAPI TestClient with the real local watcher. We received HTTP 200 on our first attempt. **We encountered no error during the first implementation or test.** We needed no subsequent fixes.
+
+**Our implementation**
+
+We added `POST /video/motion-vectors` in `app/main.py` and reused the video upload handler and worker queue. In `services/ffmpeg.py` we first ask ffprobe to check the first video stream for decoder-exported motion vectors. We reject missing files (422), uploads over 20 MiB (413), and empty, unreadable or vector-free inputs (400). We check the frame metadata because codecview can pass frames through unchanged when the decoder supplies no vectors.
+
+We enable `-flags2 +export_mvs` before the input so the decoder exposes the original codec's prediction vectors. We draw forward P-frame vectors (`pf`) and forward and backward B-frame vectors (`bf`, `bb`) with `codecview`. We leave frames without vectors unmarked. We then pad odd dimensions for H.264 with 4:2:0 sampling and encode the first audio stream as AAC when present.
+
+**Our commands**
+
+We can repeat the request from P1 with the API running.
+
+```sh
+curl -fsS -F file=@videos/bbb_20s.mp4 http://localhost:8000/video/motion-vectors -o motion-vectors.mp4
+```
+
+We used the equivalent commands below for the worker steps. We show the sample path in place of the temporary input name and print the probe data to the terminal for inspection.
+
+```sh
+ffprobe -v error -protocol_whitelist file -flags2 +export_mvs -select_streams V:0 \
+  -show_entries frame_side_data=side_data_type -of csv=p=0 videos/bbb_20s.mp4 | sort | uniq -c
+
+ffmpeg -hide_banner -nostdin -protocol_whitelist file -flags2 +export_mvs \
+  -i videos/bbb_20s.mp4 -map 0:V:0 -map '0:a:0?' \
+  -vf 'codecview=mv=pf+bf+bb,pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0' \
+  -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac reference.mp4
+```
+
+**Our verification**
+
+We saved the API response as `videos/bbb_motion_vectors.mp4` and checked its streams and a frame with visible arrows.
+
+```sh
+ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames videos/bbb_motion_vectors.mp4
+ffmpeg -v error -i videos/bbb_motion_vectors.mp4 -vf 'select=eq(n\,108)' -frames:v 1 frame108.png
+.venv/bin/python -m pytest -q -rs
+```
+
+We found motion-vector metadata on 475 of 480 input frames. We received a 4,353,158-byte MP4 with 480 H.264 frames at 640×360 over 20 seconds and AAC audio. We added one bottom row to the 640×359 input. We inspected frame 108 (4.5 seconds) and saw arrows across the sky and trees. We compared its grayscale pixels with two decoded references using the same padding. We measured a mean absolute difference of 1.48 intensity levels against the codecview reference and 5.36 against the plain frame.
+
+We recorded 184 passing tests and one skipped Docker-only battle test. In `tests/test_video.py` we compared pixels at vector locations against codecview and the unfiltered source. We also verified rejection of missing, empty, oversized and unreadable uploads and an all-intra H.264 clip. We expected those validation responses and observed no test failures.
