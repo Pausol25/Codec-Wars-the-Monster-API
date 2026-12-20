@@ -553,7 +553,7 @@ Other suggestions were rejected or kept unchanged after evaluating their benefit
 - Added `POST /video/info` using the existing worker queue. Verified all eight fields with a generated MP4 and local FFmpeg and ffprobe.
 - Local pytest run passed 157 tests. The container-only battle test was skipped.
 
-### Exercise 1 — AI context experiment
+### S2 Exercise 1 — AI context experiment
 
 - **Tool:** Codex (OpenAI).
 - **Prompt:** "In the existing P1 project, implement a new FastAPI endpoint that accepts a video file and uses ffprobe with JSON output to return at least five relevant video properties (for example: codec, profile, bitrate, fps, pixel format and duration). Add appropriate tests and verify that the endpoint works. Do not modify unrelated functionality. Explain the changes made and report the test results."
@@ -561,3 +561,35 @@ Other suggestions were rejected or kept unchanged after evaluating their benefit
 - **What AI produced:** Both implementations created `/video/info` using the existing FFmpeg worker, with different approaches to metadata parsing, error handling and testing.
 - **Hand changes:** I compared the Git differences and ran the tests for both versions using Docker.
 - **Verification:** The version without context passed 155 tests, while the version with context passed 158 tests. Both had zero failures. The full comparison is documented in `AI_CONTEXT_COMPARISON.md`.
+
+### S2 MPEG-4 Lab — Exercise 2
+
+**Prompt given to Codex**
+
+> Implement Exercise 2 of the S2 MPEG-4 Lab in our existing FastAPI project.
+>
+> Create an endpoint that accepts an uploaded video and changes its resolution using FFmpeg through our existing worker.
+>
+> The endpoint should receive the desired width and height and return the resized video as an MP4 file.
+>
+> Add input validation and appropriate tests. Use the existing project architecture and avoid modifying unrelated functionality.
+>
+> We have a test video at `videos/bbb_20s.mp4`. Verify that the output video has the requested resolution.
+>
+> Document the prompt, implementation and verification in `PROMPTS.md`.
+
+**Implementation**
+
+Added `POST /video/resize` in `app/main.py` with multipart fields `file`, `width` and `height`. Dimensions must be integers from 1 to 8000 (422). Both video routes share the 20 MiB upload limit (413) and reject empty or invalid videos (400). In `services/ffmpeg.py`, the worker probes the input, then scales the first video stream to the exact requested dimensions with square pixels. This can stretch the picture if the aspect ratio changes. The downloadable MP4 uses H.264 and optional AAC audio. Odd dimensions use yuv444p because yuv420p requires even dimensions with libx264.
+
+**Verification**
+
+- Local `.venv/bin/python -m pytest -q` finished with 165 passed and 1 skipped. Tests in `tests/test_video.py` cover invalid dimensions, empty, oversized and unreadable uploads, MP4 responses, duration and exact even and odd dimensions through the real worker.
+- Submitted `videos/bbb_20s.mp4` (640×359) via FastAPI TestClient with the local watcher and requested 320×180. The endpoint returned HTTP 200 and `video/mp4`. Independent ffprobe inspection of the response confirmed 320×180 H.264 video, AAC audio and a duration of 20.016 seconds.
+
+To repeat with the API running, run these commands from P1.
+
+```sh
+curl -f -F file=@videos/bbb_20s.mp4 -F width=320 -F height=180 http://localhost:8000/video/resize -o resized.mp4
+ffprobe -v error -show_entries stream=codec_name,width,height:format=duration resized.mp4
+```

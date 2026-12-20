@@ -222,3 +222,12 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .DS_Store
+
+# S2 - Video files
+*.mp4
+*.m4v
+*.mov
+*.mkv
+*.avi
+*.webm
+*.zip

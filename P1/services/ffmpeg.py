@@ -194,3 +194,18 @@ def video_info(data):
         "duration": stream.get("duration", container.get("duration")),
         "fps": fps,
     }
+
+
+def resize_video(data, width, height):
+    # Reject still images and audio-only uploads before encoding.
+    video_info(data)
+    # H.264 with 4:2:0 subsampling requires even dimensions.
+    pixel_format = "yuv444p" if width % 2 or height % 2 else "yuv420p"
+    args = [
+        "-protocol_whitelist", "file", "-i", "input",
+        "-map", "0:V:0", "-map", "0:a:0?",
+        "-vf", f"scale={width}:{height},setsar=1",
+        "-c:v", "libx264", "-pix_fmt", pixel_format, "-c:a", "aac",
+        "resized.mp4",
+    ]
+    return run_job({"input": data}, args, "resized.mp4")

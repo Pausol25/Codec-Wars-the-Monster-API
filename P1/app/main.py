@@ -197,15 +197,34 @@ def compare_codecs(
     result = call_ffmpeg(battle.battle, image, target_size)
     return BattleResult(**result)
 
-@app.post("/video/info", response_model=VideoInfo)
-def video_info(file: UploadFile):
-    """Inspect the first video stream. Unavailable properties are null."""
+def call_video_job(file: UploadFile, job, *args):
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Video file is too large (maximum 20 MiB)")
     if not data:
         raise HTTPException(400, "Empty video file")
     try:
-        return call_ffmpeg(ffmpeg.video_info, data)
+        return call_ffmpeg(job, data, *args)
     except ffmpeg.InvalidVideo as error:
         raise HTTPException(400, str(error)) from error
+
+
+@app.post("/video/info", response_model=VideoInfo)
+def video_info(file: UploadFile):
+    """Inspect the first video stream. Unavailable properties are null."""
+    return call_video_job(file, ffmpeg.video_info)
+
+
+@app.post("/video/resize", response_class=Response, responses={
+    200: {"content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}},
+    **FFMPEG_ERRORS,
+})
+def video_resize(
+    file: UploadFile,
+    width: Annotated[int, Form(gt=0, le=MAX_SIDE)],
+    height: Annotated[int, Form(gt=0, le=MAX_SIDE)],
+):
+    """Scale the video to the exact dimensions in pixels and keep optional audio."""
+    mp4 = call_video_job(file, ffmpeg.resize_video, width, height)
+    return Response(content=mp4, media_type="video/mp4",
+                    headers={"Content-Disposition": 'attachment; filename="resized.mp4"'})
