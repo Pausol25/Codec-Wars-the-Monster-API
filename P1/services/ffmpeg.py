@@ -12,7 +12,7 @@ import time
 import uuid
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from services import images
 from services.metrics import psnr_value
@@ -331,3 +331,28 @@ def motion_vectors(data):
         "motion-vectors.mp4",
     ]
     return run_job({"input": data}, args, "motion-vectors.mp4")
+
+
+def yuv_histogram(data):
+    video_info(data)
+    # Keep labels outside the bins, even on workers without drawtext or fonts.
+    strip = Image.new("RGB", (64, 720), "#172334")
+    draw = ImageDraw.Draw(strip)
+    for row, (label, color) in enumerate(zip("YUV", ("white", "#70ceff", "#ff8787"))):
+        draw.text((32, row * 240 + 120), label, fill=color, font_size=36, anchor="mm")
+    labels = io.BytesIO()
+    strip.save(labels, format="PNG")
+
+    graph = (
+        "[0:V:0]format=yuv444p,histogram=display_mode=stack:components=7:"
+        "levels_mode=logarithmic:level_height=108:scale_height=12,"
+        "scale=768:720:flags=neighbor,setsar=1,format=yuv420p,pad=832:720:64:0[plots];"
+        "[1:v]format=yuv420p[key];[plots][key]overlay[out]"
+    )
+    args = [
+        "-protocol_whitelist", "file", "-i", "input", "-i", "labels.png",
+        "-filter_complex", graph, "-map", "[out]", "-map", "0:a:0?",
+        "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        "yuv-histogram.mp4",
+    ]
+    return run_job({"input": data, "labels.png": labels.getvalue()}, args, "yuv-histogram.mp4")

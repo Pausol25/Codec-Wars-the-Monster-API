@@ -270,3 +270,14 @@ def video_motion_vectors(file: UploadFile):
     mp4 = call_video_job(file, ffmpeg.motion_vectors)
     return Response(content=mp4, media_type="video/mp4",
                     headers={"Content-Disposition": 'attachment; filename="motion-vectors.mp4"'})
+
+
+@app.post("/video/yuv-histogram", response_class=Response, responses={
+    200: {"content": {"video/mp4": {"schema": {"type": "string", "format": "binary"}}}},
+    **FFMPEG_ERRORS,
+})
+def video_yuv_histogram(file: UploadFile):
+    """Show stacked Y, U and V histograms for each video frame."""
+    mp4 = call_video_job(file, ffmpeg.yuv_histogram)
+    return Response(content=mp4, media_type="video/mp4",
+                    headers={"Content-Disposition": 'attachment; filename="yuv-histogram.mp4"'})

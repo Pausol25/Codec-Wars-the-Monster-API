@@ -293,3 +293,37 @@ def test_motion_vectors_unavailable(real_worker, tmp_path):
     assert response.status_code == 400
     assert "No motion vectors" in response.json()["detail"]
     assert motion_vectors(b"invalid").status_code == 400
+
+
+def histogram(data):
+    return client.post("/video/yuv-histogram", files={"file": ("clip.mp4", data, "video/mp4")})
+
+
+def test_histogram_upload_validation(monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
+    assert client.post("/video/yuv-histogram").status_code == 422
+    assert histogram(b"").status_code == 400
+    assert histogram(b"12345").status_code == 413
+
+
+@pytest.mark.skipif(not shutil.which("ffprobe"), reason="ffprobe unavailable")
+def test_yuv_histogram(real_worker, tmp_path):
+    assert histogram(b"invalid").status_code == 400
+    source = tmp_path / "red.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x48:r=5",
+        "-t", "1", "-c:v", "libx264", str(source),
+    ], check=True)
+    response = histogram(source.read_bytes())
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "video/mp4"
+    assert response.content[4:8] == b"ftyp"
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", "pipe:0", "-pix_fmt", "gray", "-f", "rawvideo", "-",
+    ], input=response.content)
+    frames = np.frombuffer(raw, np.uint8).reshape(5, 720, 832)
+    # Limited-range red has one peak per plane. Each bin spans three pixels.
+    for row, value in enumerate((81, 90, 240)):
+        line = frames[:, row * 240 + 100, 64:]
+        assert np.all(line.argmax(axis=1) // 3 == value)
+        assert np.all((line > 180).sum(axis=1) == 3)

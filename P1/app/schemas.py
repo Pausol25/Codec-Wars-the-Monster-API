@@ -67,3 +67,17 @@ class VideoInfo(BaseModel):
     bitrate: int | None = Field(description="Video stream bitrate in bits per second")
     duration: float | None = Field(description="Duration in seconds")
     fps: float | None
+
+
+class Track(BaseModel):
+    index: int
+    type: str
+    codec: str | None
+
+
+class VideoTracks(BaseModel):
+    total_tracks: int
+    video_tracks: int
+    audio_tracks: int
+    subtitle_tracks: int
+    tracks: list[Track]

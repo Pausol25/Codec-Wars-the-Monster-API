@@ -882,3 +882,85 @@ ffmpeg -v error -i videos/bbb_motion_vectors.mp4 -vf 'select=eq(n\,108)' -frames
 We found motion-vector metadata on 475 of 480 input frames. We received a 4,353,158-byte MP4 with 480 H.264 frames at 640×360 over 20 seconds and AAC audio. We added one bottom row to the 640×359 input. We inspected frame 108 (4.5 seconds) and saw arrows across the sky and trees. We compared its grayscale pixels with two decoded references using the same padding. We measured a mean absolute difference of 1.48 intensity levels against the codecview reference and 5.36 against the plain frame.
 
 We recorded 184 passing tests and one skipped Docker-only battle test. In `tests/test_video.py` we compared pixels at vector locations against codecview and the unfiltered source. We also verified rejection of missing, empty, oversized and unreadable uploads and an all-intra H.264 clip. We expected those validation responses and observed no test failures.
+
+### S2 MPEG-4 Lab — Exercise 8 — YUV Histogram
+
+**Our exact prompt**
+
+```text
+Implement Exercise 8 — YUV Histogram in our existing S2 FastAPI project.
+
+
+
+Create an endpoint `POST /video/yuv-histogram` that accepts an uploaded video and returns a video with a visualization of the Y, U and V histograms using FFmpeg.
+
+
+
+Reuse our existing FastAPI + FFmpeg worker architecture and follow the project's current conventions.
+
+
+
+Use `videos/bbb_20s.mp4` as the test input.
+
+
+
+Requirements:
+
+- Show the Y, U and V components clearly, preferably with labels.
+- Generate a valid MP4 output.
+- Add appropriate input validation and automated tests.
+- Avoid modifying unrelated functionality.
+- Verify the result with ffprobe and visually inspect the histogram.
+
+Document the exact prompt, implementation, FFmpeg commands, tests and verification results in `PROMPTS.md`. Use first-person plural ("we") throughout.
+
+
+
+For the lab evidence, save a screenshot or representative frame of the actual histogram visualization in a suitable location, for example `evidence/ex8_yuv_histogram.png`, and reference it from `PROMPTS.md`. Do not create a separate report.
+
+
+
+Do not commit or push changes.
+```
+
+**Our implementation**
+
+We added the multipart route in `app/main.py` and reused `call_video_job` for upload limits and error handling. In `services/ffmpeg.py` we call `video_info` to reject unreadable files, still images and inputs without video. We submit the upload and a 64×720 Pillow label strip through `run_job`. We use Pillow because our local FFmpeg lacks `drawtext`.
+
+We convert each frame to 8-bit YUV 4:4:4 and plot 256 bins per plane with logarithmic heights to keep small counts visible. We scale each bin to three pixels and reserve the left margin for labels. We overlay the labels on the plots so we retain the video timing. We encode the first audio stream as AAC when present.
+
+**Our commands**
+
+We can reproduce the request from `P1` with the API running.
+
+```sh
+curl -fsS -F file=@videos/bbb_20s.mp4 http://localhost:8000/video/yuv-histogram -o /tmp/ex8.mp4
+```
+
+We use these equivalent commands inside the worker job directory, where we store the upload as `input` and our generated strip as `labels.png`.
+
+```sh
+ffprobe -v error -protocol_whitelist file -select_streams V:0 \
+  -show_entries stream=codec_name,profile,width,height,pix_fmt,avg_frame_rate,bit_rate,duration:format=format_name,duration \
+  -of json -o probe.json input
+
+ffmpeg -hide_banner -nostdin -protocol_whitelist file -i input -i labels.png \
+  -filter_complex '[0:V:0]format=yuv444p,histogram=display_mode=stack:components=7:levels_mode=logarithmic:level_height=108:scale_height=12,scale=768:720:flags=neighbor,setsar=1,format=yuv420p,pad=832:720:64:0[plots];[1:v]format=yuv420p[key];[plots][key]overlay[out]' \
+  -map '[out]' -map '0:a:0?' -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac yuv-histogram.mp4
+```
+
+**Our tests and verification**
+
+We posted `videos/bbb_20s.mp4` through FastAPI TestClient with the real watcher running locally because Docker was offline. We saved the HTTP 200 response (801,713 bytes) as `/tmp/ex8.mp4`.
+
+```sh
+.venv/bin/python -m pytest -q -rs
+ffprobe -v error -show_entries stream=codec_name,width,height,pix_fmt,duration,nb_frames,avg_frame_rate /tmp/ex8.mp4
+ffmpeg -y -v error -ss 4.5 -i /tmp/ex8.mp4 -frames:v 1 evidence/ex8_yuv_histogram.png
+```
+
+We recorded 186 passes and one skip for the Docker-only battle test. In `tests/test_video.py` we checked missing (422), empty (400), oversized (413) and unreadable (400) uploads. We decoded all five frames of a solid red test clip and verified single peaks at Y=81, U=90 and V=240.
+
+We confirmed 480 H.264 frames at 832×720, 24 fps and 20.000 seconds in yuv420p, plus 20.016 seconds of AAC audio. At 4.5 seconds we saw a broad Y distribution extending into the highlights and narrower U and V peaks near the center. We could read all three labels and distinguish the grayscale and chroma ramps below the plots.
+
+![We extracted this frame from the returned MP4 at 4.5 seconds.](evidence/ex8_yuv_histogram.png)
