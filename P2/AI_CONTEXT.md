@@ -18,6 +18,7 @@ delivered P1 and S2 work and must not be modified.
 | `services/` | All the logic. Never imports FastAPI |
 | `services/ffmpeg.py` | `run_job()`: the only way the API runs FFmpeg |
 | `services/transcode.py` | One class per codec, and `convert()` |
+| `services/ladder.py` | `Ladder(encoder, rungs)`: several sizes with aligned keyframes |
 | `services/codec_wars.py` | Benchmark of the codecs: time, size and VMAF |
 | `services/jobs.py` | Queue for long jobs: `create()`, then `start(job, task, *args)` |
 | `ffmpeg/watcher.py` | The worker that executes the jobs. Standard library only |

@@ -8,6 +8,7 @@ it continues our S2 project, which is in [`../P1/`](../P1/).
 | [1. Level up your agent](#1-level-up-your-agent) | [Agent setup](AI_CONTEXT.md) and [log](AGENT_LOG.md) |
 | [2. Codec converter](#2-codec-converter) | `POST /video/convert` |
 | [3. Codec Wars](#3-codec-wars) | [Table, chart](results/) and analysis |
+| [4. Encoding ladder](#4-encoding-ladder) | `POST /video/ladder` and its justification |
 
 ## How to run it
 
@@ -15,7 +16,7 @@ With Docker open, from this folder:
 
 ```bash
 docker compose up --build               # then open http://127.0.0.1:8000/docs
-docker compose run --build --rm tests   # 222 tests, 99% coverage
+docker compose run --build --rm tests   # 243 tests, 99% coverage
 ```
 
 On Windows use `127.0.0.1`, because `localhost` gets stuck with big files.
@@ -105,18 +106,55 @@ To repeat it, with the API running: `python scripts/codec_wars.py` and then
 In our test, almost always. AV1 had the best quality, was the fastest and made the second smallest
 file.
 
-- **Against H.265:** AV1 scored 2 points more with a file 21% smaller.
-- **Against VP9:** VP9 made a file 8% smaller, but lost 2 points and took almost 6 times longer.
-- **Against VP8:** AV1 won in everything.
+AV1 is known for being slow, but not with SVT-AV1 and a low preset, because SVT-AV1 with a preset of 8 is meant to be quick - the results would differ with lower preset levels.
 
-AV1 has a reputation for being slow, but not here. We compared encoders and presets, not only
-formats: SVT-AV1 with preset 8 is made to be fast. With a slower preset the result could change.
+AV1's issue is not about encoding - playback was not part of our evaluation and that would require another study - older phones and TVs cannot hardware decode AV1 which affects battery usage, performance, etc.
 
-The cost of AV1 is in the playback, which we did not measure: old phones and TVs cannot decode it in
-hardware, so they use more battery or cannot play it.
+So, we would use AV1 if the video has lots of views or poor Internet speeds. If we want to be compatible with everything, we would make a H.264 version.
 
-So we would use AV1 for videos with many views or for slow connections. If the video has to work on
-any device, we would add an H.264 version too. For a video with few views, the saving is too small
-and compatibility matters more.
+---
 
-This is only one animated clip at one bitrate. Real video could give a different order.
+## 4. Encoding ladder
+
+`POST /video/ladder` encodes a video in several sizes, so that a player can change between them
+(exercise 5). It works like the converter: it returns an `id`, and the result of the job is the list
+of renditions. Each one can be downloaded from `GET /jobs/{id}/files/{name}`.
+
+The result with our 20 s clip of Big Buck Bunny (`media/bbb_20s.mp4`):
+
+| Rendition | Resolution | Target bitrate | Real bitrate | Size | VMAF |
+|---|---|---|---|---|---|
+| 1080p | 1920x1080 | 5000 kb/s | 5550 kb/s | 14.27 MB | 97.8 |
+| 720p | 1280x720 | 2800 kb/s | 3096 kb/s | 8.11 MB | 94.5 |
+| 480p | 854x480 | 1400 kb/s | 1559 kb/s | 4.26 MB | 88.0 |
+| 360p | 640x360 | 800 kb/s | 891 kb/s | 2.58 MB | 78.9 |
+
+VMAF is measured at 1080p, as if every rendition was watched on a full screen.
+
+The biggest and the smallest rendition in the browser ([list returned by the
+API](screenshots/ex4_ladder_json.png)):
+
+![1080p and 360p in the browser](screenshots/ex4_browser_playback.jpg)
+
+### Why this ladder?
+
+- **Resolutions:** they are the usual sizes of screens and players, from a TV to a phone.
+- **Bitrates:** each step needs about half of the one above (between 1.75 and 2 times less). If the
+  steps were closer, changing would hardly help a slow network. If they were further apart, the
+  change would be too visible.
+- **Quality:** VMAF goes down little by little, from 97.8 to 78.9, so every step is useful.
+- **H.264:** it is not the best codec of exercise 3, but it is the one that plays everywhere.
+
+The bitrates are fixed for any video. For an easy one they can be too high: here the 1080p rendition
+is bigger than the original, which only has 1900 kb/s.
+
+### Rules
+
+- **Never bigger than the original:** a 720p video gives 720p, 480p and 360p.
+- **Same aspect ratio,** also in vertical and cinema videos.
+- **One keyframe every 2 s,** at the same moments in all the renditions and none at scene cuts.
+  Exercise 5 needs it to cut them into equal segments.
+
+**Reuse:** the ladder uses composition. A ladder is not a type of encoder, it is a list of sizes that
+uses one, so it receives the encoder and calls the same function as the converter. There is no copied
+FFmpeg command. Code: [services/ladder.py](services/ladder.py).

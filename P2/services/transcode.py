@@ -27,6 +27,7 @@ class VideoEncoder:
     passes = 1
     speed = []              # how much time it spends looking for a better result
     options = []            # any other flag of this encoder
+    fixed_gop = []          # turns off the extra keyframes at scene cuts
 
     @property
     def output_name(self):
@@ -84,6 +85,15 @@ class AV1(VideoEncoder):
     options = ["-movflags", "+faststart"]
 
 
+class H264(VideoEncoder):
+    codec = "h264"
+    encoder = "libx264"
+    speed = ["-preset", "medium"]
+    options = ["-movflags", "+faststart"]
+    fixed_gop = ["-sc_threshold", "0"]
+
+
+# The codecs of the converter. H.264 is only for the ladder (see ladder.py).
 ENCODERS = {encoder.codec: encoder for encoder in (VP8(), VP9(), H265(), AV1())}
 
 
@@ -120,19 +130,22 @@ def run_with_progress(job, args, duration):
                           None, TIMEOUT, on_poll=update)
 
 
-def encode(job, encoder, bitrate_kbps, duration, *, limit=None, audio=True, label=""):
-    """Encode the input of `job` into encoder.output_name. Returns the seconds it took.
+def encode(job, encoder, bitrate_kbps, duration, *, limit=None, audio=True, label="",
+           size_filter=EVEN_SIZE, extra=(), output=None):
+    """Encode the input of `job`. Returns the seconds it took.
 
     limit: encode only the first seconds of the video
     label: text to show before the step, when the job is made of several encodes
+    size_filter, extra: change the size, and add options for the video
+    output: name of the new file, encoder.output_name by default
     """
     video = [
         *(["-t", str(limit)] if limit else []),
         "-protocol_whitelist", "file", "-i", shared_path(job.id, "input"),
-        "-map", "0:V:0", "-vf", EVEN_SIZE,
+        "-map", "0:V:0", "-vf", size_filter,
         # Some FFmpeg versions repeat frames to fill gaps in the input
         "-fps_mode", "vfr",
-        *encoder.video_args(bitrate_kbps),
+        *encoder.video_args(bitrate_kbps), *extra,
     ]
     sound = ["-map", "0:a:0?", *encoder.audio_args()] if audio else []
     seconds = 0
@@ -145,7 +158,8 @@ def encode(job, encoder, bitrate_kbps, duration, *, limit=None, audio=True, labe
         video += ["-pass", "2", *log]
     job.step, job.progress = f"{label}encoding", 0.0
     seconds += run_with_progress(
-        job, [*video, *sound, shared_path(job.id, encoder.output_name)], limit or duration)
+        job, [*video, *sound, shared_path(job.id, output or encoder.output_name)],
+        limit or duration)
     return round(seconds, 3)
 
 

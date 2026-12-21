@@ -22,7 +22,7 @@ from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
 from app.schemas import BattleResult, JobStatus, VideoGOP, VideoInfo, VideoTracks
-from services import battle, codec_wars, jobs, transcode
+from services import battle, codec_wars, jobs, ladder, transcode
 
 
 @asynccontextmanager
@@ -366,6 +366,17 @@ def video_codec_wars(
     return start_transcode(file, codec_wars.benchmark, bitrate_kbps, seconds, runs)
 
 
+@app.post("/video/ladder", status_code=202, tags=["transcoding"],
+          summary="Generate an encoding ladder", responses=FFMPEG_ERRORS)
+def video_ladder(
+    file: Annotated[UploadFile, File(description="Video to encode, up to 200 MiB")],
+) -> JobStatus:
+    """Encodes the video in H.264 at 1080p, 720p, 480p and 360p (5000, 2800, 1400 and
+    800 kb/s), skipping the sizes bigger than the original. The result of the job is the
+    list of renditions; download each one from `GET /jobs/{id}/files/{name}`."""
+    return start_transcode(file, ladder.create_ladder)
+
+
 @app.get("/jobs/{job_id}", tags=["transcoding"], summary="Progress of a job")
 def job_status(job_id: str) -> JobStatus:
     job = find_job(job_id)
@@ -379,11 +390,20 @@ def job_status(job_id: str) -> JobStatus:
 
 
 @app.get("/jobs/{job_id}/result", response_class=FileResponse, tags=["transcoding"],
-         summary="Result of a job: a video, or a JSON for codec-wars")
+         summary="Result of a job: a video, or a JSON for codec-wars and ladder")
 def job_result(job_id: str):
+    return job_file(job_id, find_job(job_id).file)
+
+
+@app.get("/jobs/{job_id}/files/{name}", response_class=FileResponse, tags=["transcoding"],
+         summary="Download one file of a job, like a rendition of a ladder")
+def job_file(job_id: str, name: str):
     job = find_job(job_id)
     if job.status != "done":
         raise HTTPException(409, f"The job has no result: its status is {job.status}")
-    return FileResponse(os.path.join(job.folder, job.file), filename=job.file,
-                        media_type=RESULT_TYPES[job.file.rpartition(".")[2]],
+    # Only names that are in the folder of the job, never a path built by the client
+    media_type = RESULT_TYPES.get(name.rpartition(".")[2])
+    if media_type is None or name not in os.listdir(job.folder):
+        raise HTTPException(404, "The job has no file with that name")
+    return FileResponse(os.path.join(job.folder, name), filename=name, media_type=media_type,
                         content_disposition_type="inline")  # so browsers can play it

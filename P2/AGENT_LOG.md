@@ -165,3 +165,49 @@ cut them to less than half. The technical details stay in this log.
 
 **Not verified:** the result on another computer. The third round was a bit slower for three of
 the codecs, so something else may have been using the CPU.
+
+---
+
+## Exercise 4 - Encoding ladder
+
+> Exercise 4. Create an endpoint that takes a video and generates an encoding ladder: 1080p, 720p,
+> 480p and 360p, with these bitrates: [our values, e.g. 5000/2800/1400/800 kbps] and codec [H.264 or
+> the one we choose]. It must reuse the codec service from exercise 2 (inheritance or composition,
+> your proposal) instead of copying the FFmpeg code: explain the choice in a comment. A rendition
+> must never be upscaled: if the input is 720p, skip 1080p. Keep the aspect ratio, and use the same
+> keyframe interval in every rendition (fixed GOP, e.g. 2 s, no scene-cut keyframes) because exercise
+> 5 needs aligned segments. Return the list of renditions with resolution, bitrate and file size.
+> Tests as always.
+
+### What the agent built
+
+1. `services/ladder.py`: `Ladder(encoder, rungs)`, by composition, with the bitrates and the codec
+   of the example.
+2. `H264` in `transcode.py`, and three options in `encode()`: size, extra arguments and output name.
+3. `POST /video/ladder` and `GET /jobs/{id}/files/{name}`.
+4. `tests/test_ladder.py`: 21 tests.
+
+### Decisions that the prompt did not cover
+
+- **Cinema and vertical videos.** 1920x800 counts as 1080p, because it fills its width, and
+  1080x1920 gives vertical renditions. Looking only at the height would be wrong for both.
+- **Videos smaller than 360p** give one rendition with their own size.
+- **Peak bitrate** limited to 1.5 times the target, so the player can trust the number.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| All the tests in Docker | 243 passed, 99% coverage |
+| Test with a scene cut, removing the fixed GOP | Fails: extra keyframes at frames 60 and 108 |
+| Tests of sizes, removing the "never bigger" rule | 5 fail |
+| BBB through the API in Docker | 4 renditions in 25.6 s, all with keyframes at 0, 2, 4... 20 s |
+| 720p version of BBB | 720p, 480p and 360p |
+| In a browser (opened by the student) | The list and the 1080p and 360p renditions are displayed ([screenshot](screenshots/ex4_browser_playback.jpg)) |
+
+The new code passed its tests at the first try, so the agent removed the two rules on purpose to
+check that the tests noticed.
+
+**Known limit:** in this clip the real bitrates are about 11% over the target.
+
+**Not verified:** a video recorded with a real phone. The rotation was tested with a generated one.
