@@ -230,4 +230,6 @@ __marimo__/
 *.mkv
 *.avi
 *.webm
+P2/media/
+P2/data/
 *.zip

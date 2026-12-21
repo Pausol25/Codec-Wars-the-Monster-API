@@ -1,0 +1,70 @@
+# compose.yaml - runs the two containers together:
+#   api     the FastAPI app (Dockerfile in this folder)
+#   ffmpeg  the FFmpeg container (ffmpeg/Dockerfile) running watcher.py
+# They talk through a shared volume mounted at /data in both: the API leaves
+# a job folder in /data/jobs, the watcher runs ffmpeg and puts the result in
+# /data/done, and the API reads it back.
+#
+# Start:  docker compose up --build      (then open http://localhost:8000/docs)
+# Stop:   Ctrl+C, then docker compose down
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"          # host:container, so the browser can reach /docs
+    volumes:
+      - shared:/data
+    environment:
+      DATA_DIR: /data
+      FFMPEG_TIMEOUT: "30"   # seconds the API waits for a job before answering 504
+    depends_on:
+      - ffmpeg               # start the worker first
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    volumes:
+      - shared:/data
+    environment:
+      DATA_DIR: /data
+      RUN_FFMPEG_INTEGRATION: "1"
+    depends_on:
+        ffmpeg:
+          condition: service_healthy
+    command:
+      - python
+      - -m
+      - pytest
+      - -q
+      - --cov=app
+      - --cov=services
+      - --cov-report=term-missing
+    
+
+
+  ffmpeg:
+    build: ./ffmpeg
+    # The image's own entrypoint is `ffmpeg` (exercise 2, `docker run ... -version`);
+    # here it runs the job watcher instead. -u: print logs immediately.
+    entrypoint: ["python3", "-u", "/app/watcher.py"]
+    volumes:
+      - shared:/data
+    environment:
+      DATA_DIR: /data
+  
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import os,time; p='/tmp/watcher-heartbeat'; assert os.path.isfile(p) and time.time()-os.path.getmtime(p) < 120"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+
+# A named volume: Docker creates and keeps it; both containers see the same files.
+volumes:
+  shared:

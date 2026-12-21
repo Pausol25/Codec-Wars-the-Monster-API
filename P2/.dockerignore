@@ -1,0 +1,9 @@
+# Files Docker should NOT send to the build (smaller, faster, no junk).
+__pycache__/
+*.pyc
+.venv/
+.git/
+.pytest_cache/
+images/
+screenshots/
+.DS_Store

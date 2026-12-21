@@ -1,0 +1,28 @@
+
+# Separate image for running automated tests.
+FROM python:3.12-slim
+
+WORKDIR /code
+
+# Install FFmpeg for tests that execute it directly.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt pytest pytest-cov
+
+COPY app/ ./app/
+COPY services/ ./services/
+COPY ffmpeg/ ./ffmpeg/
+COPY tests/ ./tests/
+COPY pytest.ini .
+
+
+# Allow pytest to write coverage and cache files.
+RUN useradd --uid 10001 --create-home appuser \
+    && mkdir -p /data \
+    && chown -R appuser:appuser /code /data
+
+USER appuser
+
+CMD ["python", "-m", "pytest", "-q"]
