@@ -21,6 +21,7 @@ This folder is self-contained. It started as a copy of the S2 code, and
 | `CLAUDE.md`, `AGENTS.md` | Point Claude Code and Codex to `AI_CONTEXT.md` | New |
 | `.claude/commands/` | Reusable prompts | New |
 | `AGENT_LOG.md` | What the agent did, including its mistakes | New |
+| `screenshots/` | Evidence of the exercises | New |
 | `scripts/` | Programs run by hand: BBB download, worker comparison | New |
 | `ffmpeg/watcher.py` | The worker that runs the FFmpeg jobs | Changed |
 | `services/ffmpeg.py` | Sends jobs to the worker | Changed (`run_job` only) |
@@ -104,7 +105,7 @@ resize. This is how long the resize takes to answer:
 | S2 | 9.2 s |
 | P2 | **0.3 s** |
 
-Tests on the host: **196 passed, 1 skipped** (192 passed, 1 skipped in S2). The skipped one needs
-the Docker containers. The containers have **not** been run with these changes yet.
+Tests in Docker: **197 passed, 98% coverage** ([screenshot](screenshots/ex1_docker_tests.png)).
+Outside Docker, 196 pass and 1 is skipped because it needs the FFmpeg container.
 
 The full story, with the prompts and what went wrong, is in [AGENT_LOG.md](AGENT_LOG.md).

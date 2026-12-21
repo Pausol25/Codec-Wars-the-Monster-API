@@ -3,7 +3,7 @@
 What we asked the agent, what it did, what went wrong and how it was checked.
 
 - **Agent:** Claude Code (Opus 5.5) in VS Code
-- **Computer:** Windows 10, Python 3.12, FFmpeg 9.1, no Docker
+- **Computer:** Windows 10, Python 3.12, FFmpeg 9.1. Docker was installed after the first task
 - **Earlier labs:** Codex and Antigravity, logged in [P1/PROMPTS.md](../P1/PROMPTS.md)
 
 Prompts are copied literally, in Spanish.
@@ -61,7 +61,7 @@ with two threads started them one after the other, so they never competed for th
 
 | Check | Result |
 |---|---|
-| Tests in `P2/` | 196 passed, 1 skipped |
+| Tests in `P2/`, outside Docker | 196 passed, 1 skipped |
 | Tests in `P1/` after restoring it | 192 passed, 1 skipped |
 | Short job while a 10 s job is running | S2: 9.2 s, P2: 0.3 s |
-| Docker containers | **Not verified**: Docker is not installed on this computer |
+| Tests in `P2/`, in Docker (run by the student) | 197 passed, 98% coverage ([screenshot](screenshots/ex1_docker_tests.png)) |
