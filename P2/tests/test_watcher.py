@@ -31,7 +31,9 @@ class TestProcessJob:
         assert watcher.process_job("a1", str(data_dir)) is True
         assert calls == [(["-i", "input.png", "output.png"], str(data_dir / "running" / "a1"))]
         assert not (data_dir / "jobs" / "a1").exists()
-        assert read_result(data_dir, "a1") == {"returncode": 0, "stderr": "ok", "error": None}
+        result = read_result(data_dir, "a1")
+        assert result.pop("seconds") >= 0
+        assert result == {"returncode": 0, "stderr": "ok", "error": None}
 
     def test_ffmpeg_failure_is_reported(self, watcher, data_dir, monkeypatch):
         monkeypatch.setattr(watcher, "run_ffmpeg",

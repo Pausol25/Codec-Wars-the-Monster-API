@@ -1,0 +1,5 @@
+codec,encoder,preset,passes,mean_seconds,stdev_seconds,size_bytes,real_kbps,vmaf_mean,vmaf_min,frames
+vp8,libvpx,-deadline good -cpu-used 4,2,29.89,1.47,2700222,1080,72.0,31.2,600
+vp9,libvpx-vp9,-deadline good -cpu-used 4,2,62.23,4.12,2317426,927,89.61,77.52,600
+h265,libx265,-preset medium,1,16.83,1.36,3196738,1279,89.39,72.31,600
+av1,libsvtav1,-preset 8,1,10.87,0.73,2530563,1012,91.49,76.09,600

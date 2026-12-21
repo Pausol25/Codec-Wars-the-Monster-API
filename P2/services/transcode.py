@@ -13,6 +13,8 @@ from services import ffmpeg
 
 TIMEOUT = 1800      # seconds; AV1 on a slow computer can really need minutes
 AUDIO_KBPS = 128
+# 4:2:0 needs even dimensions: add one row or column if necessary
+EVEN_SIZE = "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0"
 
 
 class VideoEncoder:
@@ -23,7 +25,8 @@ class VideoEncoder:
     container = "mp4"
     audio_encoder = "aac"
     passes = 1
-    options = []            # speed settings and other flags of this encoder
+    speed = []              # how much time it spends looking for a better result
+    options = []            # any other flag of this encoder
 
     @property
     def output_name(self):
@@ -32,7 +35,7 @@ class VideoEncoder:
     def video_args(self, bitrate_kbps):
         # 8-bit 4:2:0 is the format that every player can decode
         return ["-c:v", self.encoder, "-b:v", f"{bitrate_kbps}k",
-                "-pix_fmt", "yuv420p", *self.options]
+                "-pix_fmt", "yuv420p", *self.speed, *self.options]
 
     def audio_args(self):
         # Stereo: libopus rejects some surround layouts
@@ -55,27 +58,30 @@ class WebMEncoder(VideoEncoder):
 class VP8(WebMEncoder):
     codec = "vp8"
     encoder = "libvpx"
-    options = ["-deadline", "good", "-cpu-used", "4"]
+    speed = ["-deadline", "good", "-cpu-used", "4"]
 
 
 class VP9(WebMEncoder):
     codec = "vp9"
     encoder = "libvpx-vp9"
-    # row-mt and tiles let VP9 use several CPU cores
-    options = ["-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-tile-columns", "2"]
+    speed = ["-deadline", "good", "-cpu-used", "4"]
+    # Let VP9 use several CPU cores
+    options = ["-row-mt", "1", "-tile-columns", "2"]
 
 
 class H265(VideoEncoder):
     codec = "h265"
     encoder = "libx265"
+    speed = ["-preset", "medium"]
     # Apple players only accept H.265 in MP4 with the hvc1 tag
-    options = ["-preset", "medium", "-tag:v", "hvc1", "-movflags", "+faststart"]
+    options = ["-tag:v", "hvc1", "-movflags", "+faststart"]
 
 
 class AV1(VideoEncoder):
     codec = "av1"
     encoder = "libsvtav1"  # much faster than the reference encoder, libaom
-    options = ["-preset", "8", "-movflags", "+faststart"]
+    speed = ["-preset", "8"]
+    options = ["-movflags", "+faststart"]
 
 
 ENCODERS = {encoder.codec: encoder for encoder in (VP8(), VP9(), H265(), AV1())}
@@ -101,36 +107,50 @@ def encoded_seconds(progress_file):
 
 
 def run_with_progress(job, args, duration):
-    """Run FFmpeg on the files of `job`, updating job.progress (0-100)."""
+    """Run FFmpeg on the files of `job`, updating job.progress (0-100).
+
+    Returns the seconds it took."""
     progress_file = os.path.join(job.folder, "progress.txt")
 
     def update():
         if duration:
             job.progress = min(99.0, round(100 * encoded_seconds(progress_file) / duration, 1))
 
-    ffmpeg.run_job({}, ["-progress", shared_path(job.id, "progress.txt"), *args],
-                   None, TIMEOUT, on_poll=update)
+    return ffmpeg.run_job({}, ["-progress", shared_path(job.id, "progress.txt"), *args],
+                          None, TIMEOUT, on_poll=update)
 
 
-def convert(job, codec, bitrate_kbps, duration):
-    """Convert the input of `job` and return the name of the new file."""
-    encoder = ENCODERS[codec]
+def encode(job, encoder, bitrate_kbps, duration, *, limit=None, audio=True, label=""):
+    """Encode the input of `job` into encoder.output_name. Returns the seconds it took.
+
+    limit: encode only the first seconds of the video
+    label: text to show before the step, when the job is made of several encodes
+    """
     video = [
+        *(["-t", str(limit)] if limit else []),
         "-protocol_whitelist", "file", "-i", shared_path(job.id, "input"),
-        "-map", "0:V:0",
-        # 4:2:0 needs even dimensions: add one row or column if necessary
-        "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0",
-        # FFmpeg 6.1, the one in Docker, repeats frames to fill gaps in the input
+        "-map", "0:V:0", "-vf", EVEN_SIZE,
+        # Some FFmpeg versions repeat frames to fill gaps in the input
         "-fps_mode", "vfr",
         *encoder.video_args(bitrate_kbps),
     ]
-    output = ["-map", "0:a:0?", *encoder.audio_args(), shared_path(job.id, encoder.output_name)]
+    sound = ["-map", "0:a:0?", *encoder.audio_args()] if audio else []
+    seconds = 0
     if encoder.passes == 2:
         log = ["-passlogfile", shared_path(job.id, "passlog")]
         # FFmpeg reports no progress in the first pass, so only the step is shown
-        job.step = "analysing"
-        ffmpeg.run_job({}, [*video, "-pass", "1", *log, "-f", "null", "-"], None, TIMEOUT)
+        job.step, job.progress = f"{label}analysing", 0.0
+        seconds += ffmpeg.run_job({}, [*video, "-pass", "1", *log, "-f", "null", "-"],
+                                  None, TIMEOUT)
         video += ["-pass", "2", *log]
-    job.step = "encoding"
-    run_with_progress(job, [*video, *output], duration)
+    job.step, job.progress = f"{label}encoding", 0.0
+    seconds += run_with_progress(
+        job, [*video, *sound, shared_path(job.id, encoder.output_name)], limit or duration)
+    return round(seconds, 3)
+
+
+def convert(job, codec, bitrate_kbps, info):
+    """Convert the input of `job` and return the name of the new file."""
+    encoder = ENCODERS[codec]
+    encode(job, encoder, bitrate_kbps, float(info["duration"] or 0))
     return encoder.output_name

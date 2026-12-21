@@ -22,7 +22,7 @@ from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
 from app.schemas import BattleResult, JobStatus, VideoGOP, VideoInfo, VideoTracks
-from services import battle, jobs, transcode
+from services import battle, codec_wars, jobs, transcode
 
 
 @asynccontextmanager
@@ -301,6 +301,7 @@ def video_gop(file: UploadFile):
 # --- Transcoding: long jobs that run in the background -----------------------
 
 MAX_TRANSCODE_BYTES = 200 * 1024 * 1024  # 200 MiB
+RESULT_TYPES = {"mp4": "video/mp4", "webm": "video/webm", "json": "application/json"}
 job_queue = jobs.JobQueue()
 
 
@@ -329,7 +330,7 @@ def start_transcode(file: UploadFile, task, *args) -> JobStatus:
     except Exception:
         job_queue.discard(job)
         raise
-    job_queue.start(job, task, *args, float(info["duration"] or 0))
+    job_queue.start(job, task, *args, info)
     return job_status(job.id)
 
 
@@ -352,7 +353,20 @@ def video_convert(
     return start_transcode(file, transcode.convert, codec, bitrate_kbps)
 
 
-@app.get("/jobs/{job_id}", tags=["transcoding"], summary="Progress of a conversion")
+@app.post("/video/codec-wars", status_code=202, tags=["transcoding"],
+          summary="Compare VP8, VP9, H.265 and AV1 at the same bitrate", responses=FFMPEG_ERRORS)
+def video_codec_wars(
+    file: Annotated[UploadFile, File(description="Video to encode, up to 200 MiB")],
+    bitrate_kbps: Annotated[int, Form(ge=100, le=20000)] = 1000,
+    seconds: Annotated[int, Form(ge=1, le=60, description="Use only the start of the video")] = 20,
+    runs: Annotated[int, Form(ge=1, le=5, description="Times each encode is repeated")] = 1,
+) -> JobStatus:
+    """Encodes the video with the four codecs and measures time, size and VMAF.
+    It takes minutes. The result of the job is a JSON file."""
+    return start_transcode(file, codec_wars.benchmark, bitrate_kbps, seconds, runs)
+
+
+@app.get("/jobs/{job_id}", tags=["transcoding"], summary="Progress of a job")
 def job_status(job_id: str) -> JobStatus:
     job = find_job(job_id)
     done = job.status == "done"
@@ -365,11 +379,11 @@ def job_status(job_id: str) -> JobStatus:
 
 
 @app.get("/jobs/{job_id}/result", response_class=FileResponse, tags=["transcoding"],
-         summary="Download the converted video")
+         summary="Result of a job: a video, or a JSON for codec-wars")
 def job_result(job_id: str):
     job = find_job(job_id)
     if job.status != "done":
         raise HTTPException(409, f"The job has no result: its status is {job.status}")
     return FileResponse(os.path.join(job.folder, job.file), filename=job.file,
-                        media_type=f"video/{job.file.rpartition('.')[2]}",
+                        media_type=RESULT_TYPES[job.file.rpartition(".")[2]],
                         content_disposition_type="inline")  # so browsers can play it

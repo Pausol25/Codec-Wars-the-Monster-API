@@ -1,0 +1,97 @@
+{
+  "settings": {
+    "target_kbps": 1000,
+    "seconds": 20,
+    "runs": 3,
+    "width": 1920,
+    "height": 1080,
+    "fps": 30.0,
+    "pixel_format": "yuv420p",
+    "audio": false,
+    "vmaf_model": "vmaf_v0.6.1"
+  },
+  "original": {
+    "codec": "h264",
+    "bitrate": "3040186",
+    "pixel_format": "yuv420p"
+  },
+  "environment": {
+    "cpu": "Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz",
+    "threads": 6,
+    "ffmpeg": "9.1"
+  },
+  "results": [
+    {
+      "codec": "vp8",
+      "encoder": "libvpx",
+      "preset": "-deadline good -cpu-used 4",
+      "passes": 2,
+      "mean_seconds": 29.89,
+      "stdev_seconds": 1.47,
+      "size_bytes": 2700222,
+      "real_kbps": 1080,
+      "vmaf_mean": 72.0,
+      "vmaf_min": 31.2,
+      "frames": 600,
+      "all_seconds": [
+        28.741,
+        29.372999999999998,
+        31.546
+      ]
+    },
+    {
+      "codec": "vp9",
+      "encoder": "libvpx-vp9",
+      "preset": "-deadline good -cpu-used 4",
+      "passes": 2,
+      "mean_seconds": 62.23,
+      "stdev_seconds": 4.12,
+      "size_bytes": 2317426,
+      "real_kbps": 927,
+      "vmaf_mean": 89.61,
+      "vmaf_min": 77.52,
+      "frames": 600,
+      "all_seconds": [
+        59.662,
+        60.059,
+        66.981
+      ]
+    },
+    {
+      "codec": "h265",
+      "encoder": "libx265",
+      "preset": "-preset medium",
+      "passes": 1,
+      "mean_seconds": 16.83,
+      "stdev_seconds": 1.36,
+      "size_bytes": 3196738,
+      "real_kbps": 1279,
+      "vmaf_mean": 89.39,
+      "vmaf_min": 72.31,
+      "frames": 600,
+      "all_seconds": [
+        15.995,
+        16.101,
+        18.397
+      ]
+    },
+    {
+      "codec": "av1",
+      "encoder": "libsvtav1",
+      "preset": "-preset 8",
+      "passes": 1,
+      "mean_seconds": 10.87,
+      "stdev_seconds": 0.73,
+      "size_bytes": 2530563,
+      "real_kbps": 1012,
+      "vmaf_mean": 91.49,
+      "vmaf_min": 76.09,
+      "frames": 600,
+      "all_seconds": [
+        10.558,
+        11.706,
+        10.346
+      ]
+    }
+  ]
+}

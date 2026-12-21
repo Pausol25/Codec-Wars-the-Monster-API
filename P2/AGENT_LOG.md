@@ -100,3 +100,68 @@ with two threads started them one after the other, so they never competed for th
 | The four results in a browser (played by the student) | Picture and sound are fine in all of them ([screenshot](screenshots/ex2_browser_playback.jpg)) |
 
 **Not verified:** videos recorded with a phone.
+
+---
+
+## Exercise 3 - Codec Wars
+
+### 1. Benchmark
+
+> Exercise 3. Write a benchmark script (and, if it fits, an endpoint that reuses the codec service
+> from exercise 2) that encodes the first 20 seconds of Big Buck Bunny (P2/media/bbb.mp4, not in
+> Git) with VP8, VP9, H.265 and AV1 at the same target bitrate, [e.g. 1 Mbps, 1080p]. For each
+> codec measure encoding time, file size and VMAF against the original using FFmpeg's libvmaf
+> filter. First check whether our FFmpeg image has libvmaf; if it doesn't, change the ffmpeg
+> Dockerfile to an image that does and tell us what you changed. Make sure both videos have the
+> same resolution, frame rate and pixel format before VMAF. Save the results to
+> P2/results/codec_wars.csv and .json. Run each encode [N] times and report the mean time, and
+> write down the CPU and the presets used so the comparison is fair.
+
+The agent used 1000 kb/s, 1080p and N = 3 for the values in brackets. It wrote
+`services/codec_wars.py`, `POST /video/codec-wars`, `scripts/codec_wars.py` and 5 tests, changed
+the FFmpeg image, and made `get_bbb.py` create `bbb.mp4`, which did not exist.
+
+### 2. Table and chart
+
+> From codec_wars.csv, make a Markdown table (codec, encoder, preset, bitrate, time, size, VMAF)
+> and a chart that shows the trade-off: [e.g. VMAF vs encoding time, with the point size as the
+> file size]. Save the chart as PNG in P2/results/. Don't write any conclusions or analysis, only
+> the data.
+
+`scripts/plot_codec_wars.py` writes both.
+
+### 3. Analysis
+
+> no hace falta, solo queda que pongas el prompt que hemos usado en el agent_log.md y que me ayudes
+> a escribir esta parte, que el prode a ultima hora nos ha dicho que podemos hacerlo con ia tambien
+> To be written by the students, without AI: when is AV1 worth it?
+
+"No hace falta" answers the agent's offer to repeat the measurement with H.265 in two passes, to
+get closer to the target bitrate. The slides asked for an analysis without AI; the student said
+that the professor allowed it later. The agent drafted it from the data in `results/`.
+
+### 4. Simpler README
+
+> antes de hacer el commit, necesito que pongas el readme mas sencillo y leible para el profe
+
+The agent had written almost 300 lines, too much for a reader who only wants to see each exercise. It
+cut them to less than half. The technical details stay in this log.
+
+### Bugs and wrong turns
+
+| # | What happened | How it was found | Result |
+|---|---|---|---|
+| 1 | Without `fps=`, the same VP8 file got a VMAF of about 60 instead of 99: WebM rounds times to milliseconds and `libvmaf` paired the wrong frames | A hand calculation did not match the benchmark, which already had the filter | A test that fails without the filter |
+| 2 | The test for low bitrates demanded an arbitrary drop of 5 points | The synthetic clip is so easy that VP8 only lost 4 | It only asks for a lower score |
+| 3 | Same target, different real bitrates: 927 to 1279 kb/s | Measuring the files | **Not fixed.** The real bitrate is in the table |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| All the tests in Docker, with the new FFmpeg | 222 passed, 99% coverage |
+| Frames compared by VMAF | 600 in every codec |
+| Older endpoints with the new FFmpeg | Their tests still pass |
+
+**Not verified:** the result on another computer. The third round was a bit slower for three of
+the codecs, so something else may have been using the CPU.

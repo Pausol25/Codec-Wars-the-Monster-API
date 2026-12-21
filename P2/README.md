@@ -1,204 +1,122 @@
 # P2 - Codec Wars & the Monster API
 
-Final chapter of the monster API: a FastAPI backend that processes images and video with FFmpeg.
-It started with JPEG (S1, P1), continued with MPEG-4 video (S2) and now adds transcoding and
-streaming.
+An API that converts, compares and streams video. It is made with Python (FastAPI) and FFmpeg, and
+it continues our S2 project, which is in [`../P1/`](../P1/).
 
-## Where to find each exercise
-
-| Exercise | Status | Deliverables |
-|---|---|---|
-| [1. Level up your agent](#exercise-1---level-up-your-agent) | Done | [Improved setup](AI_CONTEXT.md) + [log of its first task](AGENT_LOG.md#exercise-1---setup-and-first-task) |
-| [2. Codec converter](#exercise-2---codec-converter) | Done | `POST /video/convert` + [what the agent did and what had to be fixed](#what-the-agent-did-and-what-had-to-be-fixed) |
-
-## What is new compared to S2
-
-This folder is self-contained. It started as a copy of the S2 code, and
-[`../P1/`](../P1/) stays as it was delivered (it holds both P1 and S2).
-
-| Path | What it is | Compared to S2 |
-|---|---|---|
-| `AI_CONTEXT.md` | What an agent must know about the project | Rewritten |
-| `CLAUDE.md`, `AGENTS.md` | Point Claude Code and Codex to `AI_CONTEXT.md` | New |
-| `.claude/commands/` | Reusable prompts | New |
-| `AGENT_LOG.md` | What the agent did, including its mistakes | New |
-| `screenshots/` | Evidence of the exercises | New |
-| `scripts/` | Programs run by hand: BBB download, worker comparison | New |
-| `ffmpeg/watcher.py` | The worker that runs the FFmpeg jobs | Changed |
-| `services/transcode.py` | The codecs and the conversion | New (ex 2) |
-| `services/jobs.py` | Queue of long jobs that run in the background | New (ex 2) |
-| `app/main.py`, `app/schemas.py` | Routes and JSON models | Added: conversion and jobs |
-| `services/ffmpeg.py` | Sends jobs to the worker | Changed: `run_job`, `video_info` |
-| `tests/test_transcode.py` | Tests of the converter | New (ex 2) |
-| `tests/conftest.py`, `tests/test_watcher.py` | Tests of the worker | Changed |
-| Rest of `app/`, `services/`, `tests/` and Docker files | The API of P1 and S2 | Same |
+| Exercise | What to look at |
+|---|---|
+| [1. Level up your agent](#1-level-up-your-agent) | [Agent setup](AI_CONTEXT.md) and [log](AGENT_LOG.md) |
+| [2. Codec converter](#2-codec-converter) | `POST /video/convert` |
+| [3. Codec Wars](#3-codec-wars) | [Table, chart](results/) and analysis |
 
 ## How to run it
 
-From this `P2/` folder:
+With Docker open, from this folder:
 
 ```bash
-docker compose up --build               # API at http://127.0.0.1:8000/docs
-docker compose run --build --rm tests   # all the tests
+docker compose up --build               # then open http://127.0.0.1:8000/docs
+docker compose run --build --rm tests   # 222 tests, 99% coverage
 ```
 
-On Windows use `127.0.0.1` and not `localhost`: WSL answers `localhost` over IPv6, and big uploads
-get stuck there.
+On Windows use `127.0.0.1`, because `localhost` gets stuck with big files.
 
-Without Docker, the tests need Python 3.12 and FFmpeg in the PATH:
-
-```bash
-pip install -r requirements.txt pytest-cov
-python -m pytest -q
-```
-
-Videos are not in the repository. `python scripts/get_bbb.py` creates `media/bbb_20s.mp4`, the
-20 second Big Buck Bunny clip for the experiments.
+The videos are not in GitHub. To download the Big Buck Bunny clips: `python scripts/get_bbb.py`
+(needs FFmpeg).
 
 ---
 
-## Exercise 1 - Level up your agent
+## 1. Level up your agent
 
-> Start from your agent setup in S2, improve it, and give it a first real task.
-> **Deliver:** the improved setup + the log of its first task.
+We improved the setup of S2 in three ways:
 
-### The improved setup
+- **Better context:** [AI_CONTEXT.md](AI_CONTEXT.md) now has the limits of the project, its rules and
+  when a task is finished.
+- **It loads by itself:** [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) lead the agent to it.
+- **Reusable commands:** `/new-endpoint`, `/review` and `/log-task`, in
+  [.claude/commands/](.claude/commands/).
 
-| | In S2 | In P2 |
-|---|---|---|
-| **Context** | Project structure and general conventions | Also the limits of the system, known traps, security rules, error codes and a "definition of done" |
-| **How the agent gets it** | We gave it the file | Loaded or pointed to automatically by `CLAUDE.md` and `AGENTS.md` |
-| **Reusable prompts** | None | Three commands, below |
+**First task:** prepare the program that runs FFmpeg for long videos. Before, a long job blocked all
+the others. Now two can run at once:
 
-| Command | Use |
-|---|---|
-| [`/new-endpoint`](.claude/commands/new-endpoint.md) | Build an endpoint, with fixed steps from reading the context to testing the real output |
-| [`/review`](.claude/commands/review.md) | Review a branch without editing it |
-| [`/log-task`](.claude/commands/log-task.md) | Record a finished task, mistakes included |
-
-To use them, open the `P2/` folder in Claude Code.
-
-### The first task: prepare the worker for long jobs
-
-The API does not run FFmpeg itself. It leaves a job in a shared folder, and a separate program,
-the **worker** (`ffmpeg/watcher.py`), runs it and leaves the result there:
-
-```mermaid
-flowchart LR
-    Client -->|request| API[API<br/>FastAPI]
-    API -->|job| Shared[(Shared folder<br/>/data)]
-    Shared -->|job| Worker[Worker<br/>2 jobs at once]
-    Worker -->|runs| FFmpeg
-    Worker -->|result| Shared
-    Shared -->|result| API
-    API -->|response| Client
-```
-
-The S2 worker was made for short jobs. Encoding AV1 can take minutes, so it had to change first:
-
-| Problem in S2 | Solution in P2 |
-|---|---|
-| Every job was stopped after 60 s | Each job can ask for more time, up to 1 hour |
-| One job at a time: a long one blocked the rest | Two jobs at once |
-| No way to know how a long job is going | `run_job()` accepts a function to report progress |
-| During a job over 2 minutes, Docker would see the worker as unhealthy | The health signal no longer depends on the jobs |
-
-### Evidence
-
-`python scripts/worker_demo.py` starts a 10 second job and, one second later, a tiny image
-resize. This is how long the resize takes to answer:
-
-| Worker | Short job answered in |
+| While a 10 s job is running | A short job takes |
 |---|---|
 | S2 | 9.2 s |
 | P2 | **0.3 s** |
 
-Tests in Docker: **197 passed, 98% coverage** ([screenshot](screenshots/ex1_docker_tests.png)).
-Outside Docker, 196 pass and 1 is skipped because it needs the FFmpeg container.
-
-The full story, with the prompts and what went wrong, is in [AGENT_LOG.md](AGENT_LOG.md).
+The log of the task, with its mistakes, is in [AGENT_LOG.md](AGENT_LOG.md).
 
 ---
 
-## Exercise 2 - Codec converter
+## 2. Codec converter
 
-> Create an endpoint to convert any input video into VP8, VP9, H.265 and AV1. Let your agent
-> build it, and review it.
-> **Deliver:** endpoint + what the agent did and what you had to fix.
+Converts any video to VP8, VP9, H.265 or AV1. It can take minutes, so it works in the background:
 
-### The endpoint
+1. `POST /video/convert` receives the video, the codec and the bitrate, and returns an `id`.
+2. `GET /jobs/{id}` shows the progress.
+3. `GET /jobs/{id}/result` returns the converted video.
 
-Encoding takes from seconds to minutes, so the request does not wait for it. It starts a job, and
-the client asks how it is going:
+The four results open in the browser:
 
-| Endpoint | Does |
+![The four codecs in the browser](screenshots/ex2_browser_playback.jpg)
+
+**What the agent did:** the endpoint, the job queue and the tests. When it checked its own work, it
+found and fixed these problems:
+
+| Problem | Solution |
 |---|---|
-| `POST /video/convert` | Receives `file`, `codec` (`vp8`, `vp9`, `h265`, `av1`) and `bitrate_kbps` (100-20000, default 2000). Answers `202` with the job |
-| `GET /jobs/{id}` | Status, current step, progress (0-100), encoding time and size |
-| `GET /jobs/{id}/result` | The converted video, playable in the browser |
+| VP9 ignored the bitrate: 1650 kb/s instead of 1000 | Encode in two passes: 1008 kb/s |
+| H.265 and AV1 repeated 3 frames | Tell FFmpeg not to fill gaps (`-fps_mode vfr`) |
+| Two tests passed even without the fixes | Write them again |
 
-To try it, open http://127.0.0.1:8000/docs, or from this folder:
+**What we had to fix:** nothing else. We converted a clip to the four codecs and played the results:
+picture and sound were fine.
 
-```bash
-curl -F file=@media/bbb_20s.mp4 -F codec=av1 -F bitrate_kbps=1000 http://127.0.0.1:8000/video/convert
-curl http://127.0.0.1:8000/jobs/<id>
-curl -o result.mp4 http://127.0.0.1:8000/jobs/<id>/result
-```
+Code: [services/transcode.py](services/transcode.py) (one class per codec) and
+[services/jobs.py](services/jobs.py) (the queue).
 
-In PowerShell, write `curl.exe` instead of `curl`.
+---
 
-| Codec | FFmpeg encoder | File | Audio | Passes |
-|---|---|---|---|---|
-| VP8 | `libvpx` | WebM | Opus | 2 |
-| VP9 | `libvpx-vp9` | WebM | Opus | 2 |
-| H.265 | `libx265` | MP4 | AAC | 1 |
-| AV1 | `libsvtav1` | MP4 | AAC | 1 |
+## 3. Codec Wars
 
-### Design
+The first 20 s of Big Buck Bunny, 1080p, with a target of 1000 kb/s:
 
-- **One class per codec** ([services/transcode.py](services/transcode.py)). `VideoEncoder` is the
-  base, and each subclass only says what is different. The FFmpeg command is written once.
-- **"Any input video"**: odd sizes are padded to even, colour is converted to 8-bit 4:2:0,
-  surround sound becomes stereo, and a video without audio also works. Up to 200 MiB.
-- **A queue** ([services/jobs.py](services/jobs.py)) encodes one video at a time, because an
-  encoder already uses every CPU core. It keeps the last 10 results.
+| Codec | Encoder | Preset | Real bitrate | Time | Size | VMAF |
+|---|---|---|---|---|---|---|
+| VP8 | libvpx | good, cpu-used 4 | 1080 kb/s | 29.89 s | 2.70 MB | 72.00 |
+| VP9 | libvpx-vp9 | good, cpu-used 4 | 927 kb/s | 62.23 s | 2.32 MB | 89.61 |
+| H.265 | libx265 | medium | 1279 kb/s | 16.83 s | 3.20 MB | 89.39 |
+| AV1 | libsvtav1 | 8 | 1012 kb/s | 10.87 s | 2.53 MB | 91.49 |
 
-### Evidence
+![Quality against encoding time](results/codec_wars.png)
 
-`media/bbb_20s.mp4` (1080p, 602 frames) converted through the API in Docker, asking for 1000 kb/s:
+**How we measured it**
 
-| Codec | Real video bitrate | Frames | Size | Time |
-|---|---|---|---|---|
-| VP8 | 1162 kb/s | 602 | 3.27 MB | 31.5 s |
-| VP9 | 1008 kb/s | 602 | 2.88 MB | 60.8 s |
-| H.265 | 1159 kb/s | 602 | 3.27 MB | 17.5 s |
-| AV1 | 1022 kb/s | 602 | 2.92 MB | 16.3 s |
+- Time is the mean of 3 runs on an Intel Core i5-8400. VP8 and VP9 use two passes, and both count.
+- Before VMAF, both videos get the same resolution, frame rate and pixel format.
+- Our FFmpeg image did not have `libvmaf`, so we changed it in [ffmpeg/Dockerfile](ffmpeg/Dockerfile)
+  to one that does: `mwader/static-ffmpeg:9.1-1`.
+- The target bitrate is the same, but the encoders do not hit it exactly.
 
-This only shows that the converter works. The comparison between codecs, with quality, is
-exercise 3.
+To repeat it, with the API running: `python scripts/codec_wars.py` and then
+`python scripts/plot_codec_wars.py` (needs matplotlib).
 
-We also converted the clip from `/docs` ([request](screenshots/ex2_convert_request.png)), at the
-default 2000 kb/s, and opened the four results in the browser:
+### When is AV1 worth it?
 
-![The four results open in the browser](screenshots/ex2_browser_playback.jpg)
+In our test, almost always. AV1 had the best quality, was the fastest and made the second smallest
+file.
 
-Tests in Docker: **217 passed, 99% coverage**. The new ones convert to the four codecs and check
-the resulting file with ffprobe.
+- **Against H.265:** AV1 scored 2 points more with a file 21% smaller.
+- **Against VP9:** VP9 made a file 8% smaller, but lost 2 points and took almost 6 times longer.
+- **Against VP8:** AV1 won in everything.
 
-### What the agent did and what had to be fixed
+AV1 has a reputation for being slow, but not here. We compared encoders and presets, not only
+formats: SVT-AV1 with preset 8 is made to be fast. With a slower preset the result could change.
 
-The agent wrote the endpoint, the queue and the tests. Its first version converted the four codecs
-and looked finished, but measuring the output showed problems:
+The cost of AV1 is in the playback, which we did not measure: old phones and TVs cannot decode it in
+hardware, so they use more battery or cannot play it.
 
-| Problem | How it was found | Fix |
-|---|---|---|
-| VP9 ignored the bitrate: 1650 kb/s instead of 1000 | Measuring the converted files | Two passes: 1008 kb/s |
-| H.265 and AV1 had 605 frames, the source has 602 | Counting frames | `-fps_mode vfr`. Only FFmpeg 6.1, the version in Docker, repeats frames |
-| Two of its new tests also passed **without** the fixes | Removing the fixes on purpose | Tests rewritten until they failed without them |
-| Uploads to `localhost` got stuck on Windows | The first upload hung for 60 s | It is WSL, not the API: use `127.0.0.1` |
+So we would use AV1 for videos with many views or for slow connections. If the video has to work on
+any device, we would add an H.264 version too. For a video with few views, the saving is too small
+and compatibility matters more.
 
-All of these were found and fixed by the agent while checking its own work. The details are in
-[AGENT_LOG.md](AGENT_LOG.md#exercise-2---codec-converter).
-
-**What we had to fix:** nothing else. We converted the clip to the four codecs and played the
-results in the browser: picture and sound were fine in all of them.
+This is only one animated clip at one bitrate. Real video could give a different order.

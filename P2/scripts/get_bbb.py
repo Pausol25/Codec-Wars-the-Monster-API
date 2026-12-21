@@ -1,8 +1,11 @@
-"""Prepare media/bbb_20s.mp4, the clip used in every P2 experiment.
+"""Prepare the Big Buck Bunny clips of P2.
+
+media/bbb.mp4      the first 30 s of the film (Codec Wars uses the first 20)
+media/bbb_20s.mp4  20 s from 1:00, with more movement (used to try the converter)
 
 The official 1080p30 Big Buck Bunny is a 275 MB zip. Its MP4 index is at the
 start of the file, so we only download and inflate the first 48 MB and copy
-20 seconds out of it without re-encoding.
+the clips out of it without re-encoding.
 
 Big Buck Bunny (c) Blender Foundation, CC-BY 3.0, https://peach.blender.org
 """
@@ -16,10 +19,10 @@ from pathlib import Path
 URL = ("https://download.blender.org/demo/movies/BBB/"
        "bbb_sunflower_1080p_30fps_normal.mp4.zip")
 DOWNLOAD_BYTES = 48 * 2**20
-# A keyframe, so stream copy starts exactly here. This part has flat sky,
-# detailed grass, close-ups and camera cuts; the first 20 s are mostly a title.
-START, DURATION = "60.466667", "20"
-CLIP = Path(__file__).resolve().parent.parent / "media" / "bbb_20s.mp4"
+MEDIA = Path(__file__).resolve().parent.parent / "media"
+# name: (start, duration). Without re-encoding a clip must start at a keyframe,
+# and a few frames can be missing at its end: that is why bbb.mp4 has 10 s extra.
+CLIPS = {"bbb.mp4": ("0", "30"), "bbb_20s.mp4": ("60.466667", "20")}
 
 
 def download_start(target):
@@ -35,16 +38,19 @@ def download_start(target):
 
 
 def main():
-    CLIP.parent.mkdir(exist_ok=True)
+    MEDIA.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         partial = Path(folder) / "partial.mp4"
         with partial.open("wb") as target:
             download_start(target)
-        subprocess.run([
-            "ffmpeg", "-v", "error", "-y", "-ss", START, "-i", str(partial), "-t", DURATION,
-            "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-movflags", "+faststart", str(CLIP),
-        ], check=True)
-    print(f"{CLIP} ({CLIP.stat().st_size / 1e6:.1f} MB)")
+        for name, (start, duration) in CLIPS.items():
+            clip = MEDIA / name
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-y", "-ss", start, "-i", str(partial), "-t", duration,
+                "-map", "0:v:0", "-map", "0:a:0", "-c", "copy", "-movflags", "+faststart",
+                str(clip),
+            ], check=True)
+            print(f"{clip} ({clip.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":

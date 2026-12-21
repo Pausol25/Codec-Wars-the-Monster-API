@@ -18,6 +18,7 @@ delivered P1 and S2 work and must not be modified.
 | `services/` | All the logic. Never imports FastAPI |
 | `services/ffmpeg.py` | `run_job()`: the only way the API runs FFmpeg |
 | `services/transcode.py` | One class per codec, and `convert()` |
+| `services/codec_wars.py` | Benchmark of the codecs: time, size and VMAF |
 | `services/jobs.py` | Queue for long jobs: `create()`, then `start(job, task, *args)` |
 | `ffmpeg/watcher.py` | The worker that executes the jobs. Standard library only |
 | `scripts/` | Experiments run by hand on the host, not part of the API |
@@ -34,9 +35,10 @@ claims it by renaming it to `running/`, runs `ffmpeg` inside it and moves it to 
   Claims need `CLAIM_LOCK`: on Windows two threads can both rename the same folder.
 - Long jobs go through `job_queue`. Their files stay in `$DATA_DIR/transcodes/<id>/` and FFmpeg
   reaches them with `shared_path()`: do not send big videos through `run_job(files=...)`.
-- Docker uses Alpine's FFmpeg **6.1, without `libvmaf`**. A local FFmpeg may be much newer:
-  do not rely on recent options, and test in Docker, because defaults
-  also change between versions. VMAF is only for `scripts/`.
+- The worker image has FFmpeg **9.1 with `libvmaf`**, copied from `mwader/static-ffmpeg`. The tests
+  image has Debian's 7.1, without `libvmaf`. Test in Docker: defaults change between versions.
+- Before VMAF both videos need the same size, `fps`, pixel format and start time. WebM rounds
+  times to milliseconds, and without `fps=` the score is wrong by tens of points.
 
 ## Rules
 
@@ -69,5 +71,5 @@ On Windows call the API at `127.0.0.1`: big uploads to `localhost` get stuck in 
 
 ## Written by the students, not by an agent
 
-The Codec Wars analysis (P2 ex 3) and the final reflection (P2 ex 10) are **no-AI** by the rules
-of the course. Do not draft, complete or "improve" them.
+The final reflection (P2 ex 10) is **no-AI** by the rules of the course. Do not draft, complete or
+"improve" it. The same rule covered the Codec Wars analysis (ex 3) until the professor lifted it.

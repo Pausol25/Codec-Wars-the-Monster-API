@@ -10,11 +10,15 @@
 #    The version is pinned so every build gets the same packages.
 FROM alpine:3.22
 
-# 2. Install FFmpeg from Alpine's package manager (apk).
+# 2. python3 is only for watcher.py, the small job runner.
 #    --no-cache downloads the package index on the fly and does not keep
 #    it inside the image, so no extra megabytes are left behind.
-#    python3 is only for watcher.py, the small job runner.
-RUN apk add --no-cache ffmpeg python3
+RUN apk add --no-cache python3
+
+#    FFmpeg itself is copied from an image with static binaries (they need no
+#    libraries). Alpine's own package (6.1) is compiled without libvmaf, the
+#    quality metric of P2 exercise 3. https://github.com/wader/static-ffmpeg
+COPY --from=mwader/static-ffmpeg:9.1-1 /ffmpeg /ffprobe /usr/local/bin/
 
 # 3. The job watcher script (compose.yaml runs it; `docker run` does not).
 COPY watcher.py /app/watcher.py

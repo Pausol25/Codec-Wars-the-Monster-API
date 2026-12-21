@@ -43,7 +43,8 @@ def run_job(files, args, output, timeout=None, data_dir=None, *, probe=False,
     files:  {file name: bytes} written next to the job (the inputs)
     args:   ffmpeg arguments, using those file names (without "ffmpeg")
     output: name of the file ffmpeg writes; its bytes are returned. None if the
-            job writes somewhere else in the shared volume (see transcode.py)
+            job writes somewhere else in the shared volume (see transcode.py),
+            and then the seconds that ffmpeg was running are returned
     timeout: also sent to the worker, whose own limit is shorter by default
     on_poll: called while waiting, to report the progress of long jobs
     """
@@ -91,7 +92,7 @@ def run_job(files, args, output, timeout=None, data_dir=None, *, probe=False,
             last_line = (result.get("stderr") or "").strip().splitlines()[-1:] or ["unknown error"]
             raise FFmpegError(f"ffmpeg failed: {last_line[0]}")
         if output is None:
-            return None
+            return result["seconds"]
         with open(os.path.join(done, output), "rb") as f:
             return f.read()
     except OSError as error:

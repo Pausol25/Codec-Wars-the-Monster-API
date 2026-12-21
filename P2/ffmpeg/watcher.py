@@ -56,6 +56,7 @@ def process_job(job_id, data_dir=DATA_DIR):
         return False
 
     result = {"returncode": None, "stderr": "", "error": None}
+    start = time.perf_counter()
     timeout = JOB_TIMEOUT
     try:
         with open(os.path.join(work, "job.json")) as f:
@@ -77,6 +78,9 @@ def process_job(job_id, data_dir=DATA_DIR):
         result["error"] = f"ffmpeg took longer than {timeout:g} s"
     except (OSError, ValueError, KeyError, TypeError) as error:
         result["error"] = f"invalid job: {error}"
+
+    # Measured here and not in the API, which only polls from time to time
+    result["seconds"] = round(time.perf_counter() - start, 3)
 
     # Write result.json completely before the job becomes visible in done/
     with open(os.path.join(work, "result.json"), "w") as f:
