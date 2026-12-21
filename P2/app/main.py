@@ -6,11 +6,13 @@
 # and compression logic lives in services/.
 
 import math
+import os
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from PIL import Image
 
 from app.schemas import RGB, YUV, ChromaMode, FFmpegJPEGResult, JPEGResult
@@ -19,12 +21,19 @@ from services.chroma import ChromaSubsampler
 from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
-from app.schemas import BattleResult, VideoGOP, VideoInfo, VideoTracks
-from services import battle
+from app.schemas import BattleResult, JobStatus, VideoGOP, VideoInfo, VideoTracks
+from services import battle, jobs, transcode
+
+
+@asynccontextmanager
+async def lifespan(app):
+    jobs.clean()  # files of a previous run: nobody can ask for them any more
+    yield
+
 
 # The application object. Uvicorn (the web server that `fastapi run` starts)
 # looks for this variable to know what to serve. The title shows up in /docs.
-app = FastAPI(title="JPEG as a Service")
+app = FastAPI(title="Monster API", lifespan=lifespan)
 
 # Largest width/height accepted by /image/resize, so one request
 # cannot ask for a huge image and use up the server's memory.
@@ -287,3 +296,80 @@ def video_yuv_histogram(file: UploadFile):
 def video_gop(file: UploadFile):
     """Report frame types and encoded packet sizes in presentation order."""
     return call_video_job(file, ffmpeg.video_gop)
+
+
+# --- Transcoding: long jobs that run in the background -----------------------
+
+MAX_TRANSCODE_BYTES = 200 * 1024 * 1024  # 200 MiB
+job_queue = jobs.JobQueue()
+
+
+def save_upload(file: UploadFile, path: str):
+    # In pieces, so a big video is never whole in memory
+    size = 0
+    with open(path, "wb") as target:
+        while chunk := file.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_TRANSCODE_BYTES:
+                raise HTTPException(413, "Video file is too large (maximum 200 MiB)")
+            target.write(chunk)
+    if not size:
+        raise HTTPException(400, "Empty video file")
+
+
+def start_transcode(file: UploadFile, task, *args) -> JobStatus:
+    """Save and check the upload now, and leave the encoding for later."""
+    job = job_queue.create()
+    try:
+        save_upload(file, os.path.join(job.folder, "input"))
+        info = call_ffmpeg(ffmpeg.video_info, None, transcode.shared_path(job.id, "input"))
+    except ffmpeg.InvalidVideo as error:
+        job_queue.discard(job)
+        raise HTTPException(400, str(error)) from error
+    except Exception:
+        job_queue.discard(job)
+        raise
+    job_queue.start(job, task, *args, float(info["duration"] or 0))
+    return job_status(job.id)
+
+
+def find_job(job_id: str) -> jobs.Job:
+    job = job_queue.get(job_id)
+    if job is None:
+        raise HTTPException(404, "Unknown job (it may have expired)")
+    return job
+
+
+@app.post("/video/convert", status_code=202, tags=["transcoding"],
+          summary="Convert a video to VP8, VP9, H.265 or AV1", responses=FFMPEG_ERRORS)
+def video_convert(
+    file: Annotated[UploadFile, File(description="Any video that FFmpeg can read, up to 200 MiB")],
+    codec: Annotated[Literal["vp8", "vp9", "h265", "av1"], Form()],
+    bitrate_kbps: Annotated[int, Form(ge=100, le=20000, description="Target video bitrate")] = 2000,
+) -> JobStatus:
+    """Starts the conversion and answers at once. Follow it in `GET /jobs/{id}`.
+    VP8 and VP9 give a WebM file with Opus audio; H.265 and AV1, an MP4 with AAC."""
+    return start_transcode(file, transcode.convert, codec, bitrate_kbps)
+
+
+@app.get("/jobs/{job_id}", tags=["transcoding"], summary="Progress of a conversion")
+def job_status(job_id: str) -> JobStatus:
+    job = find_job(job_id)
+    done = job.status == "done"
+    return JobStatus(
+        id=job.id, status=job.status, step=job.step, progress=job.progress,
+        error=job.error, seconds=job.seconds,
+        size_bytes=os.path.getsize(os.path.join(job.folder, job.file)) if done else None,
+        result_url=f"/jobs/{job.id}/result" if done else None,
+    )
+
+
+@app.get("/jobs/{job_id}/result", response_class=FileResponse, tags=["transcoding"],
+         summary="Download the converted video")
+def job_result(job_id: str):
+    job = find_job(job_id)
+    if job.status != "done":
+        raise HTTPException(409, f"The job has no result: its status is {job.status}")
+    return FileResponse(os.path.join(job.folder, job.file), filename=job.file,
+                        media_type=f"video/{job.file.rpartition('.')[2]}",
+                        content_disposition_type="inline")  # so browsers can play it

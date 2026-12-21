@@ -173,14 +173,16 @@ class InvalidVideo(ValueError):
     """The uploaded file cannot be read as video."""
 
 
-def video_info(data):
+def video_info(data, path="input"):
+    """Describe a video: `data`, or a file that is already at `path` if data is None."""
     args = [
         "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
         "-show_entries", "stream=codec_name,profile,width,height,pix_fmt,avg_frame_rate,"
         "bit_rate,duration:format=format_name,duration",
-        "-of", "json", "-o", "probe.json", "input",
+        "-of", "json", "-o", "probe.json", path,
     ]
-    raw = run_job({"input": data}, args, "probe.json", probe=True)
+    files = {} if data is None else {"input": data}
+    raw = run_job(files, args, "probe.json", probe=True)
     try:
         report = json.loads(raw)
     except ValueError as error:

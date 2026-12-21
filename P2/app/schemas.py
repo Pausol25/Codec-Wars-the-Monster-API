@@ -3,6 +3,7 @@
 # range gives a 422 error automatically) and /docs shows them as examples.
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -81,6 +82,17 @@ class VideoTracks(BaseModel):
     audio_tracks: int
     subtitle_tracks: int
     tracks: list[Track]
+
+
+class JobStatus(BaseModel):
+    id: str
+    status: Literal["queued", "running", "done", "error"]
+    step: str = Field(description="What it is doing now. VP8 and VP9 analyse the video first")
+    progress: float = Field(description="Encoding progress, 0-100. Stays at 0 while analysing")
+    error: str | None = Field(description="Why the job failed")
+    seconds: float | None = Field(description="Time the conversion took")
+    size_bytes: int | None = Field(description="Size of the result")
+    result_url: str | None = Field(description="Where to download the result, when it is done")
 
 
 class GOPFrame(BaseModel):

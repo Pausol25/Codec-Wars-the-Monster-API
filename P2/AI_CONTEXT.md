@@ -17,6 +17,8 @@ delivered P1 and S2 work and must not be modified.
 | `app/schemas.py` | Pydantic models of the JSON answers |
 | `services/` | All the logic. Never imports FastAPI |
 | `services/ffmpeg.py` | `run_job()`: the only way the API runs FFmpeg |
+| `services/transcode.py` | One class per codec, and `convert()` |
+| `services/jobs.py` | Queue for long jobs: `create()`, then `start(job, task, *args)` |
 | `ffmpeg/watcher.py` | The worker that executes the jobs. Standard library only |
 | `scripts/` | Experiments run by hand on the host, not part of the API |
 | `tests/` | pytest; `real_worker` runs the real watcher in a thread |
@@ -30,8 +32,11 @@ claims it by renaming it to `running/`, runs `ffmpeg` inside it and moves it to 
   that can take longer must pass `timeout=` and must not run inside the HTTP request.
 - The worker runs 2 jobs at once, so one long encode does not block the short endpoints.
   Claims need `CLAIM_LOCK`: on Windows two threads can both rename the same folder.
+- Long jobs go through `job_queue`. Their files stay in `$DATA_DIR/transcodes/<id>/` and FFmpeg
+  reaches them with `shared_path()`: do not send big videos through `run_job(files=...)`.
 - Docker uses Alpine's FFmpeg **6.1, without `libvmaf`**. A local FFmpeg may be much newer:
-  do not rely on recent options in the API. VMAF is only for `scripts/`.
+  do not rely on recent options, and test in Docker, because defaults
+  also change between versions. VMAF is only for `scripts/`.
 
 ## Rules
 
@@ -51,6 +56,7 @@ claims it by renaming it to `running/`, runs `ffmpeg` inside it and moves it to 
 - Tests for invalid input, and the whole suite passes.
 - `AGENT_LOG.md` has an entry that includes the mistakes, and says what was NOT verified.
 - Never invent a measurement. Every number in the docs comes from a command that was run.
+- A new test must fail when the code it protects is removed. Try it.
 
 ## Commands (from `P2/`)
 
@@ -58,6 +64,8 @@ claims it by renaming it to `running/`, runs `ffmpeg` inside it and moves it to 
 docker compose run --build --rm tests   # full suite in Docker
 python -m pytest -q                     # full suite on the host (needs ffmpeg in PATH)
 ```
+
+On Windows call the API at `127.0.0.1`: big uploads to `localhost` get stuck in WSL.
 
 ## Written by the students, not by an agent
 

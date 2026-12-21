@@ -8,7 +8,8 @@ streaming.
 
 | Exercise | Status | Deliverables |
 |---|---|---|
-| [1. Level up your agent](#exercise-1---level-up-your-agent) | Done | [Improved setup](AI_CONTEXT.md) + [log of its first task](AGENT_LOG.md) |
+| [1. Level up your agent](#exercise-1---level-up-your-agent) | Done | [Improved setup](AI_CONTEXT.md) + [log of its first task](AGENT_LOG.md#exercise-1---setup-and-first-task) |
+| [2. Codec converter](#exercise-2---codec-converter) | Done | `POST /video/convert` + [what the agent did and what had to be fixed](#what-the-agent-did-and-what-had-to-be-fixed) |
 
 ## What is new compared to S2
 
@@ -24,7 +25,11 @@ This folder is self-contained. It started as a copy of the S2 code, and
 | `screenshots/` | Evidence of the exercises | New |
 | `scripts/` | Programs run by hand: BBB download, worker comparison | New |
 | `ffmpeg/watcher.py` | The worker that runs the FFmpeg jobs | Changed |
-| `services/ffmpeg.py` | Sends jobs to the worker | Changed (`run_job` only) |
+| `services/transcode.py` | The codecs and the conversion | New (ex 2) |
+| `services/jobs.py` | Queue of long jobs that run in the background | New (ex 2) |
+| `app/main.py`, `app/schemas.py` | Routes and JSON models | Added: conversion and jobs |
+| `services/ffmpeg.py` | Sends jobs to the worker | Changed: `run_job`, `video_info` |
+| `tests/test_transcode.py` | Tests of the converter | New (ex 2) |
 | `tests/conftest.py`, `tests/test_watcher.py` | Tests of the worker | Changed |
 | Rest of `app/`, `services/`, `tests/` and Docker files | The API of P1 and S2 | Same |
 
@@ -33,9 +38,12 @@ This folder is self-contained. It started as a copy of the S2 code, and
 From this `P2/` folder:
 
 ```bash
-docker compose up --build               # API at http://localhost:8000/docs
+docker compose up --build               # API at http://127.0.0.1:8000/docs
 docker compose run --build --rm tests   # all the tests
 ```
+
+On Windows use `127.0.0.1` and not `localhost`: WSL answers `localhost` over IPv6, and big uploads
+get stuck there.
 
 Without Docker, the tests need Python 3.12 and FFmpeg in the PATH:
 
@@ -109,3 +117,88 @@ Tests in Docker: **197 passed, 98% coverage** ([screenshot](screenshots/ex1_dock
 Outside Docker, 196 pass and 1 is skipped because it needs the FFmpeg container.
 
 The full story, with the prompts and what went wrong, is in [AGENT_LOG.md](AGENT_LOG.md).
+
+---
+
+## Exercise 2 - Codec converter
+
+> Create an endpoint to convert any input video into VP8, VP9, H.265 and AV1. Let your agent
+> build it, and review it.
+> **Deliver:** endpoint + what the agent did and what you had to fix.
+
+### The endpoint
+
+Encoding takes from seconds to minutes, so the request does not wait for it. It starts a job, and
+the client asks how it is going:
+
+| Endpoint | Does |
+|---|---|
+| `POST /video/convert` | Receives `file`, `codec` (`vp8`, `vp9`, `h265`, `av1`) and `bitrate_kbps` (100-20000, default 2000). Answers `202` with the job |
+| `GET /jobs/{id}` | Status, current step, progress (0-100), encoding time and size |
+| `GET /jobs/{id}/result` | The converted video, playable in the browser |
+
+To try it, open http://127.0.0.1:8000/docs, or from this folder:
+
+```bash
+curl -F file=@media/bbb_20s.mp4 -F codec=av1 -F bitrate_kbps=1000 http://127.0.0.1:8000/video/convert
+curl http://127.0.0.1:8000/jobs/<id>
+curl -o result.mp4 http://127.0.0.1:8000/jobs/<id>/result
+```
+
+In PowerShell, write `curl.exe` instead of `curl`.
+
+| Codec | FFmpeg encoder | File | Audio | Passes |
+|---|---|---|---|---|
+| VP8 | `libvpx` | WebM | Opus | 2 |
+| VP9 | `libvpx-vp9` | WebM | Opus | 2 |
+| H.265 | `libx265` | MP4 | AAC | 1 |
+| AV1 | `libsvtav1` | MP4 | AAC | 1 |
+
+### Design
+
+- **One class per codec** ([services/transcode.py](services/transcode.py)). `VideoEncoder` is the
+  base, and each subclass only says what is different. The FFmpeg command is written once.
+- **"Any input video"**: odd sizes are padded to even, colour is converted to 8-bit 4:2:0,
+  surround sound becomes stereo, and a video without audio also works. Up to 200 MiB.
+- **A queue** ([services/jobs.py](services/jobs.py)) encodes one video at a time, because an
+  encoder already uses every CPU core. It keeps the last 10 results.
+
+### Evidence
+
+`media/bbb_20s.mp4` (1080p, 602 frames) converted through the API in Docker, asking for 1000 kb/s:
+
+| Codec | Real video bitrate | Frames | Size | Time |
+|---|---|---|---|---|
+| VP8 | 1162 kb/s | 602 | 3.27 MB | 31.5 s |
+| VP9 | 1008 kb/s | 602 | 2.88 MB | 60.8 s |
+| H.265 | 1159 kb/s | 602 | 3.27 MB | 17.5 s |
+| AV1 | 1022 kb/s | 602 | 2.92 MB | 16.3 s |
+
+This only shows that the converter works. The comparison between codecs, with quality, is
+exercise 3.
+
+We also converted the clip from `/docs` ([request](screenshots/ex2_convert_request.png)), at the
+default 2000 kb/s, and opened the four results in the browser:
+
+![The four results open in the browser](screenshots/ex2_browser_playback.jpg)
+
+Tests in Docker: **217 passed, 99% coverage**. The new ones convert to the four codecs and check
+the resulting file with ffprobe.
+
+### What the agent did and what had to be fixed
+
+The agent wrote the endpoint, the queue and the tests. Its first version converted the four codecs
+and looked finished, but measuring the output showed problems:
+
+| Problem | How it was found | Fix |
+|---|---|---|
+| VP9 ignored the bitrate: 1650 kb/s instead of 1000 | Measuring the converted files | Two passes: 1008 kb/s |
+| H.265 and AV1 had 605 frames, the source has 602 | Counting frames | `-fps_mode vfr`. Only FFmpeg 6.1, the version in Docker, repeats frames |
+| Two of its new tests also passed **without** the fixes | Removing the fixes on purpose | Tests rewritten until they failed without them |
+| Uploads to `localhost` got stuck on Windows | The first upload hung for 60 s | It is WSL, not the API: use `127.0.0.1` |
+
+All of these were found and fixed by the agent while checking its own work. The details are in
+[AGENT_LOG.md](AGENT_LOG.md#exercise-2---codec-converter).
+
+**What we had to fix:** nothing else. We converted the clip to the four codecs and played the
+results in the browser: picture and sound were fine in all of them.

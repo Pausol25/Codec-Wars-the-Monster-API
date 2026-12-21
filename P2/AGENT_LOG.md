@@ -65,3 +65,38 @@ with two threads started them one after the other, so they never competed for th
 | Tests in `P1/` after restoring it | 192 passed, 1 skipped |
 | Short job while a 10 s job is running | S2: 9.2 s, P2: 0.3 s |
 | Tests in `P2/`, in Docker (run by the student) | 197 passed, 98% coverage ([screenshot](screenshots/ex1_docker_tests.png)) |
+
+---
+
+## Exercise 2 - Codec converter
+
+> ya esta, vamos con el exercice 2
+
+### What the agent built
+
+1. `services/transcode.py`: one class per codec and a single `convert()`.
+2. `services/jobs.py`: a queue in memory that runs one conversion at a time.
+3. `POST /video/convert`, `GET /jobs/{id}` and `GET /jobs/{id}/result`.
+4. `tests/test_transcode.py`: 20 tests.
+
+### Bugs and wrong turns
+
+| # | What happened | How it was found | Result |
+|---|---|---|---|
+| 1 | One-pass VP9 gave 1650 kb/s when asked for 1000. Limiting it with `-maxrate` changed nothing | Converting BBB and measuring | Two passes for VP8 and VP9: 1162 and 1008 kb/s |
+| 2 | H.265 and AV1 had 605 frames instead of 602. `get_bbb.py` leaves a gap of 3 frames at the end of the clip, and FFmpeg 6.1 filled it | Comparing frame counts | `-fps_mode vfr` |
+| 3 | The tests for bugs 1 and 2 passed with the fixes removed, so they checked nothing | Removing the fixes on purpose | Rewritten. The one for bug 2 needed the real container: newer FFmpeg versions do not have the bug |
+| 4 | The test for odd sizes was not using an odd size: `testsrc2` rounds 161x97 down to 160x96 | The test failed | Uses `testsrc` |
+| 5 | The progress stayed at 0 during the first pass | Looking at the progress of BBB | FFmpeg reports nothing there. The job now says `analysing` or `encoding` |
+| 6 | Uploads hung for 60 s. The agent first blamed the container starting up, **which was wrong**, and then changed `compose.yaml`, which did not help | It happened again with the API already running | The cause is `wslrelay.exe`, which answers `localhost` over IPv6. `compose.yaml` was restored and the docs say `127.0.0.1` |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| All the tests in Docker | 217 passed, 99% coverage |
+| All the tests outside Docker | 212 passed, 5 skipped (they need the FFmpeg container) |
+| BBB through the API in Docker | The four codecs, 602 frames each |
+| The four results in a browser (played by the student) | Picture and sound are fine in all of them ([screenshot](screenshots/ex2_browser_playback.jpg)) |
+
+**Not verified:** videos recorded with a phone.
