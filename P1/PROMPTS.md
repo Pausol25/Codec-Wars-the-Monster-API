@@ -1071,3 +1071,90 @@ We added tests in `tests/test_video.py` for two 96-frame clips, checking the seq
 
 **Our personal GOP explanation**
 If we take a look at the results, we can observe some differences in the final sizes depending on their configuration. To begin with, if we compare the first configuration with the second one, we can see that their final sizes differ, and that the original uses fewer independent frames than the second one. This is related because using more predicted frames can result in smaller data sizes because we have to store the prediction and the residual, which doesn't guarantee a reduction in data size, but it makes it more likely that we end up storing less. For the last configuration, we get an even smaller data size, and we can see that most of the frames were B-frames. For the same reasoning as before, it makes sense that the final size is smaller than the first personalized one, and compared with the original one, it also makes sense that it's smaller because both use frames that are based on prediction, but this time most of them can get the prediction based on previous and future frames since we are using B-frames, which makes it more likely that the prediction is better and the residual is smaller, resulting in a final data size that is more compressed.
+
+## Exercise 10 — Prompt Battle
+
+### Objective
+
+We compared two AI coding agents, OpenAI Codex and Google Antigravity (Gemini), by asking them to implement the same endpoint using exactly the same prompt.
+
+We created two independent Git branches from the same starting point:
+
+- `s2-battle-codex`
+- `s2-battle-antigravity`
+
+This allowed us to compare their implementations without mixing their changes.
+
+### Original prompt
+
+> Implement a new endpoint `POST /video/audio-info` in our existing FastAPI project.
+>
+> The endpoint must accept an uploaded MP4 video and return JSON containing:
+> - The total number of audio tracks.
+> - For each audio track: stream index, codec name, number of channels, sample rate (Hz), and bitrate (bits per second).
+>
+> Use ffprobe and follow the existing FastAPI + FFmpeg worker architecture and project conventions.
+>
+> Requirements:
+> - Validate invalid or unsupported uploads.
+> - Return an empty track list if the uploaded video has no audio.
+> - Add automated tests.
+> - Do not modify unrelated functionality.
+> - Do not commit or push changes.
+> - Do not update PROMPTS.md or create documentation files. We will document and compare both implementations separately.
+
+### Results comparison
+
+| Criterion | Codex | Antigravity |
+|---|---|---|
+| Endpoint implemented | Yes | Yes |
+| Docker tests passed | 196 | 207 |
+| Implementation lines added | 55 | 58 |
+| Test lines added | 59 | 136 |
+| Total lines removed | 4 | 1 |
+| Manual fixes required | None reported | None reported |
+| Agent errors | None reported | Temporary HTTP 503 |
+| Multiple audio tracks | Supported | Supported |
+| Videos without audio | Supported | Supported |
+| Input validation | Implemented | Implemented |
+| Error handling tests | Basic coverage | More extensive coverage |
+
+The line counts represent additions in the Git diff, not the total size of the final source files.
+
+### Verification
+
+We executed the complete test suite using Docker for both implementations:
+
+```bash
+docker compose run --build --rm tests python -m pytest -q --no-cov
+```
+
+Codex passed 196 tests, while Antigravity passed 207 tests.
+
+We also verified Antigravity's endpoint manually using `bbb_multitrack.mp4`. The response correctly identified three audio streams:
+
+| Codec | Channels | Sample rate | Bitrate |
+|---|---|---|---|
+| AAC | 1 | 48000 Hz | 64850 bps |
+| MP3 | 2 | 48000 Hz | 96081 bps |
+| AC3 | 2 | 48000 Hz | 192000 bps |
+
+The output matched the information previously obtained using ffprobe.
+
+### Agent errors and corrections
+
+Codex completed the implementation without reporting errors requiring manual corrections.
+
+Antigravity encountered a temporary HTTP 503 error because the selected AI model had no available server capacity. The agent subsequently continued and completed the implementation.
+
+Neither implementation required manual code corrections during our verification. We did not record precise elapsed fixing times.
+
+### Verdict
+
+Both AI agents successfully implemented the requested endpoint and passed the automated tests.
+
+Codex produced a slightly more compact implementation, with fewer lines of code and tests.
+
+Antigravity added more extensive test coverage, including invalid file formats, missing metadata, malformed ffprobe responses and worker errors.
+
+We considered Antigravity the better implementation for this exercise because it covered more edge cases and error situations, while maintaining the expected functionality. However, Codex also produced a valid and more concise solution.
