@@ -356,3 +356,37 @@ def yuv_histogram(data):
         "yuv-histogram.mp4",
     ]
     return run_job({"input": data, "labels.png": labels.getvalue()}, args, "yuv-histogram.mp4")
+
+
+def video_gop(data):
+    args = [
+        "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
+        "-show_entries", "frame=pict_type,pkt_size:format=format_name",
+        "-of", "json", "-o", "probe.json", "input",
+    ]
+    raw = run_job({"input": data}, args, "probe.json", probe=True)
+    try:
+        report = json.loads(raw)
+        name = report["format"]["format_name"]
+        records = report["frames"]
+        if not isinstance(name, str) or not isinstance(records, list):
+            raise ValueError
+    except (ValueError, KeyError, TypeError) as error:
+        raise FFmpegError("Invalid ffprobe frame report") from error
+
+    if not records or name.startswith("image2") or name.endswith("_pipe"):
+        raise InvalidVideo("No decodable video frames found")
+
+    counts = {"I": 0, "P": 0, "B": 0}
+    frames = []
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise FFmpegError("Invalid ffprobe frame record")
+        kind = record.get("pict_type")
+        size = record.get("pkt_size")
+        if not isinstance(kind, str) or not kind or not str(size).isdecimal() or int(size) < 1:
+            raise InvalidVideo("Frame type or encoded packet size unavailable")
+        counts[kind] = counts.get(kind, 0) + 1
+        frames.append({"index": index, "type": kind, "size_bytes": int(size)})
+
+    return {"total_frames": len(frames), "counts": counts, "frames": frames}

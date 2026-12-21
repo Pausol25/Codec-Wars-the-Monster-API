@@ -81,3 +81,15 @@ class VideoTracks(BaseModel):
     audio_tracks: int
     subtitle_tracks: int
     tracks: list[Track]
+
+
+class GOPFrame(BaseModel):
+    index: int = Field(description="Zero-based position in presentation order")
+    type: str
+    size_bytes: int = Field(description="Encoded packet size reported by ffprobe")
+
+
+class VideoGOP(BaseModel):
+    total_frames: int
+    counts: dict[str, int]
+    frames: list[GOPFrame]

@@ -964,3 +964,111 @@ We recorded 186 passes and one skip for the Docker-only battle test. In `tests/t
 We confirmed 480 H.264 frames at 832×720, 24 fps and 20.000 seconds in yuv420p, plus 20.016 seconds of AAC audio. At 4.5 seconds we saw a broad Y distribution extending into the highlights and narrower U and V peaks near the center. We could read all three labels and distinguish the grayscale and chroma ramps below the plots.
 
 ![We extracted this frame from the returned MP4 at 4.5 seconds.](evidence/ex8_yuv_histogram.png)
+
+### S2 MPEG-4 Lab — Exercise 9 — GOP Explorer
+
+**Our exact prompt**
+
+```text
+Implement Exercise 9 — GOP Explorer in our existing S2 FastAPI project.
+
+
+
+Create an endpoint `POST /video/gop` that accepts an uploaded video and returns JSON information about its frame structure using FFmpeg/ffprobe.
+
+
+
+Requirements:
+
+- Extract the frame sequence, including I, P and B frame types.
+- Include the size of each frame in bytes.
+- Provide frame counts by type.
+- Support comparing videos encoded with different GOP configurations using FFmpeg options `-g` and `-bf`.
+- Use `videos/bbb_20s.mp4` as our test input.
+- Reuse the existing FastAPI and FFmpeg worker architecture.
+- Add input validation and automated tests.
+- Avoid modifying unrelated functionality.
+
+Generate and verify at least two GOP configurations with different `-g` and `-bf` values. Record the actual commands and numerical results.
+
+
+
+Update `PROMPTS.md` with the exact prompt, implementation, tests, commands and objective results. Use first-person plural ("we").
+
+
+
+IMPORTANT: The assignment requires us to write part of the GOP explanation without AI assistance. Do NOT write, generate, paraphrase or suggest text for that personal explanation. Leave a clearly marked placeholder in `PROMPTS.md` for us to complete independently.
+
+
+
+Do not commit or push changes.
+```
+
+**Our implementation**
+
+We added `POST /video/gop` in `app/main.py` and the `VideoGOP` and `GOPFrame` response models in `app/schemas.py`. We accept one multipart `file` per request. We reuse `call_video_job` and submit one probe through `run_job(..., probe=True)` in `services/ffmpeg.py`. We select the first video stream excluding cover art.
+
+We return `total_frames`, `counts` and a `frames` array in presentation order. We record a zero-based `index`, `type` from `pict_type` and integer `size_bytes` from `pkt_size`. We measure encoded packet bytes associated with each frame. We include zero counts for absent I, P or B types.
+
+**Our commands**
+
+We ran both encodes from `P1`. We padded the 640×359 source to 640×360 and selected video only.
+
+```sh
+ffmpeg -v error -i videos/bbb_20s.mp4 -map 0:V:0 -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -c:v libx264 -pix_fmt yuv420p -crf 18 -sc_threshold 0 -g 12 -bf 0 /tmp/bbb_g12_bf0.mp4
+ffmpeg -v error -i videos/bbb_20s.mp4 -map 0:V:0 -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -c:v libx264 -pix_fmt yuv420p -crf 18 -sc_threshold 0 -g 48 -bf 3 /tmp/bbb_g48_bf3.mp4
+```
+
+We ran this probe in each worker job directory.
+
+```sh
+ffprobe -v error -protocol_whitelist file -select_streams V:0 \
+  -show_entries frame=pict_type,pkt_size:format=format_name -of json -o probe.json input
+```
+
+We used FastAPI TestClient with the local watcher and real FFmpeg tools. We checked every returned frame against a separate full probe. We can repeat the comparison with the following commands.
+
+```sh
+PYTHONPATH=.:tests .venv/bin/python - <<'PY'
+from conftest import load_watcher, Worker
+import tempfile, os
+from pathlib import Path
+from fastapi.testclient import TestClient
+from app.main import app
+with tempfile.TemporaryDirectory() as d:
+    os.environ['DATA_DIR']=d
+    w=Worker(load_watcher(),d)
+    for p in w.watcher.folders(d).values(): os.makedirs(p,exist_ok=True)
+    w.thread.start()
+    import subprocess,json
+    try:
+        for path in map(Path,['videos/bbb_20s.mp4','/tmp/bbb_g12_bf0.mp4','/tmp/bbb_g48_bf3.mp4']):
+            r=TestClient(app).post('/video/gop',files={'file':(path.name,path.read_bytes())})
+            r.raise_for_status()
+            report=r.json()
+            frames=report['frames']
+            ref=json.loads(subprocess.check_output(['ffprobe','-v','error','-select_streams','V:0','-show_frames','-of','json',str(path)]))['frames']
+            assert frames==[dict(index=i,type=f['pict_type'],size_bytes=int(f['pkt_size'])) for i,f in enumerate(ref)]
+            print(path,len(frames),report['counts'],sum(f['size_bytes'] for f in frames),[f['index'] for f in frames if f['type']=='I'],frames[:3])
+    finally: w.stop.set();w.thread.join()
+PY
+.venv/bin/python -m pytest -q -rs
+```
+
+**Our measurements**
+
+| Input | Frames | I | P | B | Sum of packet bytes | First three frames (type, bytes) |
+|---|---:|---:|---:|---:|---:|---|
+| Original | 480 | 5 | 475 | 0 | 3,779,154 | I 794, P 74, P 52 |
+| `-g 12 -bf 0` | 480 | 40 | 440 | 0 | 4,161,655 | I 738, P 20, P 25 |
+| `-g 48 -bf 3` | 480 | 10 | 138 | 332 | 2,869,250 | I 804, B 19, B 96 |
+
+We observed I frames at indices 0, 120, 240, 285 and 378 in the original. We recorded indices 0 through 468 in steps of 12 for the first encode and 0 through 432 in steps of 48 for the second. We matched all 1,440 frame records against the full probes.
+
+**Our automated tests**
+
+We added tests in `tests/test_video.py` for two 96-frame clips, checking the sequence, byte sizes, I-frame positions, totals and type counts. We checked missing uploads (422), oversized uploads (413), and empty, unreadable or audio-only files (400). We also tested empty frame lists and unavailable packet sizes (400). We recorded 192 passes and one skip for the container-only battle test.
+
+**Our personal GOP explanation**
+
+[We will complete this section independently without AI assistance.]

@@ -19,7 +19,7 @@ from services.chroma import ChromaSubsampler
 from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
-from app.schemas import BattleResult, VideoInfo, VideoTracks
+from app.schemas import BattleResult, VideoGOP, VideoInfo, VideoTracks
 from services import battle
 
 # The application object. Uvicorn (the web server that `fastapi run` starts)
@@ -281,3 +281,9 @@ def video_yuv_histogram(file: UploadFile):
     mp4 = call_video_job(file, ffmpeg.yuv_histogram)
     return Response(content=mp4, media_type="video/mp4",
                     headers={"Content-Disposition": 'attachment; filename="yuv-histogram.mp4"'})
+
+
+@app.post("/video/gop", response_model=VideoGOP)
+def video_gop(file: UploadFile):
+    """Report frame types and encoded packet sizes in presentation order."""
+    return call_video_job(file, ffmpeg.video_gop)

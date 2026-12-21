@@ -327,3 +327,55 @@ def test_yuv_histogram(real_worker, tmp_path):
         line = frames[:, row * 240 + 100, 64:]
         assert np.all(line.argmax(axis=1) // 3 == value)
         assert np.all((line > 180).sum(axis=1) == 3)
+
+
+def gop(data):
+    return client.post("/video/gop", files={"file": ("clip.mp4", data, "video/mp4")})
+
+
+def test_gop_validation(monkeypatch):
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
+    assert client.post("/video/gop").status_code == 422
+    assert gop(b"").status_code == 400
+    assert gop(b"12345").status_code == 413
+
+
+@pytest.mark.parametrize("records", [[], [{"pict_type": "I", "pkt_size": "N/A"}]])
+def test_gop_unavailable(monkeypatch, records):
+    raw = json.dumps({"format": {"format_name": "mp4"}, "frames": records}).encode()
+    monkeypatch.setattr(ffmpeg, "run_job", lambda *args, **kwargs: raw)
+    assert gop(b"clip").status_code == 400
+
+
+@pytest.mark.skipif(not shutil.which("ffprobe"), reason="ffprobe unavailable")
+@pytest.mark.parametrize("interval, bframes", [(12, 0), (48, 3)])
+def test_gop(real_worker, tmp_path, interval, bframes):
+    clip = tmp_path / "clip.mp4"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=128x96:rate=24",
+        "-t", "4", "-c:v", "libx264", "-sc_threshold", "0", "-g", str(interval),
+        "-bf", str(bframes), "-b_strategy", "0", str(clip),
+    ], check=True)
+    response = gop(clip.read_bytes())
+    assert response.status_code == 200
+    report = response.json()
+    frames = report["frames"]
+    assert report["total_frames"] == len(frames) == 96
+    assert [f["index"] for f in frames if f["type"] == "I"] == list(range(0, 96, interval))
+    reference = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "V:0", "-show_frames", "-of", "json", str(clip),
+    ]))["frames"]
+    assert frames == [
+        {"index": i, "type": f["pict_type"], "size_bytes": int(f["pkt_size"])}
+        for i, f in enumerate(reference)
+    ]
+    assert report["counts"] == {k: sum(f["type"] == k for f in frames) for k in "IPB"}
+    assert bool(report["counts"]["B"]) == bool(bframes)
+
+
+@pytest.mark.skipif(not shutil.which("ffprobe"), reason="ffprobe unavailable")
+def test_gop_non_video(real_worker, tmp_path):
+    assert gop(b"invalid").status_code == 400
+    audio = tmp_path / "audio.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=1", str(audio)], check=True)
+    assert gop(audio.read_bytes()).status_code == 400
