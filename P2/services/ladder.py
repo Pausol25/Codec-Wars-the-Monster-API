@@ -115,11 +115,19 @@ class Ladder:
 DEFAULT_LADDER = Ladder(transcode.H264(), RUNGS)
 
 
-def create_ladder(job, info):
-    """Task for the job queue: writes the list of renditions to ladder.json."""
+def ladder_report(job, info):
+    """Encode the renditions and describe them."""
     renditions = DEFAULT_LADDER.generate(job, info)
-    report = {"codec": DEFAULT_LADDER.encoder.codec, "gop_seconds": GOP_SECONDS,
-              "renditions": renditions}
+    return {"codec": DEFAULT_LADDER.encoder.codec, "gop_seconds": GOP_SECONDS,
+            "renditions": renditions}
+
+
+def save_report(job, report):
     with open(os.path.join(job.folder, RESULT_NAME), "w") as f:
         json.dump(report, f, indent=2)
     return RESULT_NAME
+
+
+def create_ladder(job, info):
+    """Task for the job queue: writes the list of renditions to ladder.json."""
+    return save_report(job, ladder_report(job, info))

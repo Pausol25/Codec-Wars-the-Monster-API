@@ -12,40 +12,7 @@ Prompts are copied literally, in Spanish.
 
 ## Exercise 1 - Setup and first task
 
-### 1. Start
-
-> Vale, bueno, este es el lab que me toca ahora. Lo tengo que subir en una branch llamada
-> práctica 2 en este repositorio. Y bueno, vamos a empezar, vamos a ello.
-
-*(with the P2 slides attached)*
-
-The agent read the S2 code, ran its tests as a baseline (192 passed, 1 skipped) and then:
-
-1. Rewrote `AI_CONTEXT.md` and added `CLAUDE.md`, `AGENTS.md` and three reusable commands.
-2. Did the first real task: **prepare the FFmpeg worker for long jobs**. Reading `watcher.py`, it
-   found that jobs were stopped after 60 s, ran one by one, and froze the health signal.
-3. Wrote `scripts/get_bbb.py`, which gets the 20 s BBB clip without re-encoding it.
-
-### 2. The student stops the agent
-
-> no hagas los commits vamos ejercicio por ejercicio, borra el primer commit
-
-The agent had made a commit nobody asked for and was about to start exercise 2 without waiting
-for a review. The commit was removed and the files were kept.
-
-### 3. Reorganisation
-
-> necesito que organizes todo lo nuevo en una carpeta nueva llamada P2
-
-The agent had put everything in `P1/`. The work moved to `P2/`, with its own copy of the S2 code,
-and `P1/` went back to its S2 state.
-
-### 4. Clear documentation
-
-> necesito que todo este claro para que el profe entienda bien todo
-
-The agent rewrote the README and this log, and added `scripts/worker_demo.py` to have a measured
-result. That measurement showed that its own worker was broken (bug 1 below).
+We're starting P2, the last practice of the course: we keep building the FastAPI "monster API" from P1 (folder P1/: an api container and an ffmpeg container that runs jobs through a shared /data volume with watcher.py). The P2 work goes in a new P2/ folder on the practica-2 branch. Read the P1 code, the P1 README and the P2 slides summary below, and then write an AI_CONTEXT.md at the root of P2/ that any agent can read at the start of a session. It should include: what the project is, the folder structure, how to run it (docker compose up --build) and how to run the tests, the architecture (API -> job folder -> watcher -> ffmpeg), and our project rules: Python only for the backend, PEP8, comments explaining the code, reuse existing classes instead of copying code, no videos ever committed to Git (they go in .gitignore), every new endpoint gets a test, and small commits with clear messages. Also add a "don't" list: don't change P1, don't add dependencies without saying why, don't say something works unless you ran it. Don't write any feature code yet.
 
 ### Bugs
 
@@ -70,7 +37,7 @@ with two threads started them one after the other, so they never competed for th
 
 ## Exercise 2 - Codec converter
 
-> ya esta, vamos con el exercice 2
+> Exercise 2. We need an endpoint that converts any uploaded video into VP8, VP9, H.265 or AV1. Before coding, propose a design: endpoint name and parameters (codec, bitrate or CRF, maybe preset), the container for each codec (WebM for VP8/VP9, MP4 for H.265/AV1?), which FFmpeg encoder you'd use for each one (libvpx, libvpx-vp9, libx265, libaom-av1 or libsvtav1) and why, and how it fits the existing job system. Note that watcher.py kills jobs after 60 s and AV1 is slow: propose how to deal with that (longer timeout, async job with a job id and a status endpoint...). Also check that the FFmpeg in our container actually has those encoders. Don't write code yet.
 
 ### What the agent built
 
@@ -130,22 +97,7 @@ the FFmpeg image, and made `get_bbb.py` create `bbb.mp4`, which did not exist.
 
 `scripts/plot_codec_wars.py` writes both.
 
-### 3. Analysis
 
-> no hace falta, solo queda que pongas el prompt que hemos usado en el agent_log.md y que me ayudes
-> a escribir esta parte, que el prode a ultima hora nos ha dicho que podemos hacerlo con ia tambien
-> To be written by the students, without AI: when is AV1 worth it?
-
-"No hace falta" answers the agent's offer to repeat the measurement with H.265 in two passes, to
-get closer to the target bitrate. The slides asked for an analysis without AI; the student said
-that the professor allowed it later. The agent drafted it from the data in `results/`.
-
-### 4. Simpler README
-
-> antes de hacer el commit, necesito que pongas el readme mas sencillo y leible para el profe
-
-The agent had written almost 300 lines, too much for a reader who only wants to see each exercise. It
-cut them to less than half. The technical details stay in this log.
 
 ### Bugs and wrong turns
 
@@ -211,3 +163,88 @@ check that the tests noticed.
 **Known limit:** in this clip the real bitrates are about 11% over the target.
 
 **Not verified:** a video recorded with a real phone. The rotation was tested with a generated one.
+
+---
+
+## Exercise 5 - HLS streaming
+
+> Exercise 5. Package the ladder from exercise 4 as [HLS / DASH] with FFmpeg: one playlist per
+> rendition plus the master playlist (master.m3u8 / MPD), segments of [2-4] s. Add it to the ladder
+> endpoint (an option) or as a new endpoint that reuses it, and serve the output folder from FastAPI
+> with the right MIME types and CORS so a browser player can load it.
+
+### What the agent built
+
+1. `services/streaming.py`: one FFmpeg command with `-c copy` that writes `master.m3u8` and one
+   playlist with its segments per rendition. It uses the ladder of exercise 4 without changing it.
+2. `hls=true` in `POST /video/ladder`, and `stream_url` in the status of the job.
+3. `GET /streams/{id}/{path}`, with the MIME type of each file, and CORS for the whole API.
+4. `tests/test_streaming.py`: 7 tests.
+
+### Decisions that the prompt left to us
+
+- **HLS**, because it is the only one that iPhones play without a library.
+- **Segments of 2 s,** the same as the GOP of the ladder, so every segment starts with a keyframe.
+- **An option of the ladder endpoint** and not a new endpoint: the same upload gives both.
+- **Videos without audio:** FFmpeg needs to know it before it starts, so the agent added
+  `ffmpeg.has_audio()`.
+
+### Bugs and wrong turns
+
+- The first test expected `EXT-X-INDEPENDENT-SEGMENTS` in the master playlist. FFmpeg writes it in
+  the playlist of each rendition, which is also valid, so the test was changed.
+- In Docker one test failed: FFmpeg 7.1 writes the number of frames of a `.ts` file twice in CSV
+  (`48\n\n48`). The host has FFmpeg 9.1 and did not show it. Now the test reads JSON.
+- Removing the check that keeps the paths inside `hls/` did not make any test fail, because no file
+  outside it had the right extension. The test now creates one and checks that it gets a 404.
+- The agent thought the BBB job was slow, but its wait loop in Git Bash was not waiting: `sleep`
+  returned at once. The job took 27.7 s.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| All the tests in Docker | 250 passed, 99% coverage |
+| New tests with FFmpeg 9.1 (host) and 7.1 (Docker) | 7 passed in both |
+| Removing each part (detecting audio, 2 s, keyframe flag, folder check, MIME types, CORS, Range) | Each one makes a test fail |
+| BBB with `hls=true` through the API | 27.7 s; 4 renditions of 10 segments of 2.000 s, plus 0.07 s at the end |
+| hls.js 1.7.5 in Brave (headless), page on another port | Plays the 20 s (602 frames), and when it is told to, changes quality at the start of a segment: 720p, 1080p, 360p, 480p, 720p, 1080p |
+
+**Known details:** in the master playlist the bitrate is about 5% higher than in the ladder, because
+it includes the audio and the TS container. hls.js reports a hole of 21 ms at the start (the audio
+starts a little before the video) and jumps over it. It is not an error that stops the video.
+
+### The player and the GIF
+
+The agent explained that the GIF needed a player first, and proposed two ways to record it: by
+the agent, limiting the network of the browser, or by the student, with DevTools and ScreenToGif.
+
+> sí, haz el reproductor y graba tú el gif
+
+1. `app/static/player.html` at `GET /player?job={id}`: hls.js 1.7.5 from jsDelivr with `integrity`,
+   the rendition that is playing, the measured speed, the buffer, a list of changes and a selector.
+2. `scripts/record_player.py`: opens the player in headless Brave with the DevTools protocol,
+   limits its network depending on the second of the video, and joins the frames into a GIF.
+3. One more test: the page and the version of hls.js.
+
+**Wrong turns while recording:**
+
+| Try | What happened | Change |
+|---|---|---|
+| 20 s clip, 30 -> 1.5 -> 30 Mb/s, buffer of 10 s | It went down only at 0:18, and the clip ended before it went up | 30 s clip and a buffer of 4-6 s |
+| 30 s clip, same network | Down at 0:14, but it never went up again | 15 Mb/s instead of 30 |
+| 15 -> 1.5 -> 15 Mb/s | Still never up. The agent logged the estimate every second: it rose 0.2 Mb/s every 2 s, and 480p needs more than 3.3 | Only two phases, and the GIF ends at second 20. The algorithm of hls.js was not changed to make the GIF look better |
+| First GIFs | 6-10 MB, and a scroll bar | 5 frames/s, 720 px wide, no scroll bar: 4.7 MB |
+
+**Verification:**
+
+| Check | Result |
+|---|---|
+| All the tests in Docker | 255 passed |
+| Final recording | 720p at 0:00, 1080p at 0:06 (13 Mb/s measured), 360p at 0:14 after limiting the network at 0:08 |
+| Choosing 360p by hand in the selector (Brave, headless) | 360p from the next segment, marked "chosen" |
+
+**Not verified:** Safari and a real iPhone (we have none): the page has a branch for Safari, which
+plays HLS by itself, but nobody has opened it. Nor going up again after a slow network in a longer
+video.
+

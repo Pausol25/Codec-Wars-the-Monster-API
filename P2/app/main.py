@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
@@ -22,7 +23,7 @@ from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
 from app.schemas import BattleResult, JobStatus, VideoGOP, VideoInfo, VideoTracks
-from services import battle, codec_wars, jobs, ladder, transcode
+from services import battle, codec_wars, jobs, ladder, streaming, transcode
 
 
 @asynccontextmanager
@@ -34,6 +35,12 @@ async def lifespan(app):
 # The application object. Uvicorn (the web server that `fastapi run` starts)
 # looks for this variable to know what to serve. The title shows up in /docs.
 app = FastAPI(title="Monster API", lifespan=lifespan)
+
+# CORS: lets a player on another website (another "origin") read the HLS streams.
+# Any origin, because the API has no logins or cookies that another site could use.
+# Only reading: GET, and Range, which some players use to ask for a part of a file.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"],
+                   allow_headers=["Range"], expose_headers=["Content-Length", "Content-Range"])
 
 # Largest width/height accepted by /image/resize, so one request
 # cannot ask for a huge image and use up the server's memory.
@@ -370,11 +377,15 @@ def video_codec_wars(
           summary="Generate an encoding ladder", responses=FFMPEG_ERRORS)
 def video_ladder(
     file: Annotated[UploadFile, File(description="Video to encode, up to 200 MiB")],
+    hls: Annotated[bool, Form(description="Also package it as HLS for a player")] = False,
 ) -> JobStatus:
     """Encodes the video in H.264 at 1080p, 720p, 480p and 360p (5000, 2800, 1400 and
     800 kb/s), skipping the sizes bigger than the original. The result of the job is the
-    list of renditions; download each one from `GET /jobs/{id}/files/{name}`."""
-    return start_transcode(file, ladder.create_ladder)
+    list of renditions; download each one from `GET /jobs/{id}/files/{name}`.
+
+    With `hls`, the renditions are also cut into segments of 2 s, and `stream_url` gives
+    the master playlist to open in a player."""
+    return start_transcode(file, streaming.create_hls_ladder if hls else ladder.create_ladder)
 
 
 @app.get("/jobs/{job_id}", tags=["transcoding"], summary="Progress of a job")
@@ -386,7 +397,12 @@ def job_status(job_id: str) -> JobStatus:
         error=job.error, seconds=job.seconds,
         size_bytes=os.path.getsize(os.path.join(job.folder, job.file)) if done else None,
         result_url=f"/jobs/{job.id}/result" if done else None,
+        stream_url=f"/streams/{job.id}/{streaming.MASTER}" if done and has_stream(job) else None,
     )
+
+
+def has_stream(job):
+    return os.path.isfile(os.path.join(job.folder, streaming.FOLDER, streaming.MASTER))
 
 
 @app.get("/jobs/{job_id}/result", response_class=FileResponse, tags=["transcoding"],
@@ -407,3 +423,37 @@ def job_file(job_id: str, name: str):
         raise HTTPException(404, "The job has no file with that name")
     return FileResponse(os.path.join(job.folder, name), filename=name, media_type=media_type,
                         content_disposition_type="inline")  # so browsers can play it
+
+
+PLAYER = os.path.join(os.path.dirname(__file__), "static", "player.html")
+
+
+@app.get("/player", response_class=FileResponse, tags=["streaming"],
+         summary="Web player for the HLS streams")
+def player():
+    """Open `/player?job={id}` in a browser to watch the stream of a ladder made with `hls`.
+    It shows the rendition that is playing, and the player changes it when the network
+    changes. The quality can also be chosen by hand."""
+    return FileResponse(PLAYER, media_type="text/html")
+
+
+# Each extension with the MIME type that players expect: an HLS player does not
+# accept a playlist sent as text/plain or a segment as application/octet-stream
+STREAM_TYPES = {"m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t"}
+
+
+@app.get("/streams/{job_id}/{path:path}", response_class=FileResponse, tags=["streaming"],
+         summary="HLS stream of a ladder: master.m3u8, the playlists and the segments")
+def stream_file(job_id: str, path: str):
+    """Open `/streams/{id}/master.m3u8` in an HLS player. The playlists point to the
+    other files with relative paths, like `720p/index.m3u8`, so the player finds them."""
+    job = find_job(job_id)
+    folder = os.path.realpath(os.path.join(job.folder, streaming.FOLDER))
+    target = os.path.realpath(os.path.join(folder, path))
+    media_type = STREAM_TYPES.get(path.rpartition(".")[2])
+    # Only files inside the hls folder: the path comes from the client, and "../input"
+    # would be the uploaded video
+    if (job.status != "done" or media_type is None
+            or not target.startswith(folder + os.sep) or not os.path.isfile(target)):
+        raise HTTPException(404, "The job has no stream file with that name")
+    return FileResponse(target, media_type=media_type)

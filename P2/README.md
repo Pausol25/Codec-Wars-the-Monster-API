@@ -9,6 +9,7 @@ it continues our S2 project, which is in [`../P1/`](../P1/).
 | [2. Codec converter](#2-codec-converter) | `POST /video/convert` |
 | [3. Codec Wars](#3-codec-wars) | [Table, chart](results/) and analysis |
 | [4. Encoding ladder](#4-encoding-ladder) | `POST /video/ladder` and its justification |
+| [5. HLS streaming](#5-hls-streaming) | `hls=true` in `POST /video/ladder`, `/player` and [GIF](screenshots/ex5_quality_switching.gif) |
 
 ## How to run it
 
@@ -16,7 +17,7 @@ With Docker open, from this folder:
 
 ```bash
 docker compose up --build               # then open http://127.0.0.1:8000/docs
-docker compose run --build --rm tests   # 243 tests, 99% coverage
+docker compose run --build --rm tests   # 255 tests, 99% coverage
 ```
 
 On Windows use `127.0.0.1`, because `localhost` gets stuck with big files.
@@ -158,3 +159,69 @@ is bigger than the original, which only has 1900 kb/s.
 **Reuse:** the ladder uses composition. A ladder is not a type of encoder, it is a list of sizes that
 uses one, so it receives the encoder and calls the same function as the converter. There is no copied
 FFmpeg command. Code: [services/ladder.py](services/ladder.py).
+
+---
+
+## 5. HLS streaming
+
+`POST /video/ladder` has a new option, `hls=true`. It makes the same ladder as exercise 4 and then
+cuts every rendition into segments of 2 s. The status of the job gives the `stream_url` to open in a
+player: `/streams/{id}/master.m3u8`.
+
+```text
+hls/
+├── master.m3u8          the list of renditions, with resolution, bitrate and codecs
+├── 1080p/
+│   ├── index.m3u8       the list of segments of this rendition
+│   ├── segment_000.ts   2 s of video and audio
+│   └── ...
+├── 720p/ ...
+```
+
+FastAPI serves this folder at `/streams/{id}/` with the type that players expect for each file
+(`application/vnd.apple.mpegurl` for the playlists and `video/mp2t` for the segments) and with CORS,
+so a player on another website can read it.
+
+With our 20 s clip of Big Buck Bunny the job took 27.7 s, and each rendition has 10 segments of
+exactly 2 s (plus 0.07 s at the end).
+
+### Decisions
+
+- **HLS and not DASH:** Safari on iPhone plays HLS by itself, and the other browsers with
+  [hls.js](https://github.com/video-dev/hls.js). DASH does not work on iPhone.
+- **Segments of 2 s:** one segment is one GOP of the ladder, so all of them start with a keyframe at
+  the same moment in every rendition. The player can change quality at any segment, and with short
+  segments it reacts sooner. The cost is more requests.
+- **Nothing is encoded again:** FFmpeg only copies the renditions into segments (`-c copy`), which
+  takes about one second.
+- **CORS for any website, only to read:** the API has no logins or cookies that another site could
+  use.
+- **Only files inside the `hls` folder:** a path like `../input` gets a 404.
+
+Code: [services/streaming.py](services/streaming.py).
+
+### The player
+
+Open `http://127.0.0.1:8000/player?job={id}`. It uses hls.js and shows the rendition that is playing,
+the speed that the player measures and every change of quality. The quality can be `Auto` or chosen
+by hand. Code: [app/static/player.html](app/static/player.html).
+
+In this GIF nobody touches the player. The browser limits its own network to 15 Mb/s and, at second
+8 of the video, to 1.5 Mb/s (the box at the top right):
+
+![The player changes from 720p to 1080p, and then to 360p when the network gets slow](screenshots/ex5_quality_switching.gif)
+
+1. **0:00, 720p:** at the start the player does not know the speed yet.
+2. **0:06, 1080p:** it has measured about 13 Mb/s, enough for the best rendition.
+3. **0:14, 360p:** with 1.5 Mb/s it goes down to the only rendition that fits. It takes 6 s
+   because it still had video in the buffer, and that is why the video never stops.
+
+The player keeps only 4-6 s of buffer, so that the change shows up in a short clip (hls.js keeps
+30 s by default).
+
+When the network got fast again, hls.js took too long to go up: its estimate rose only 0.2 Mb/s
+every 2 s, because the segments of 360p are small and download very fast. So the GIF ends at
+second 20.
+
+It was recorded with [scripts/record_player.py](scripts/record_player.py), which opens the player
+in Brave without a window and changes the network.

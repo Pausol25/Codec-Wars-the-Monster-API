@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<!-- player.html - HLS player for the streams of /video/ladder with hls=true (P2 exercise 5).
+     Open /player?job=<id>. It shows which rendition is playing and every change of quality. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HLS player - Monster API</title>
+<!-- hls.js plays HLS in browsers without native support (all except Safari). integrity: the
+     browser refuses the file if the CDN ever serves something different -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"
+        integrity="sha384-OYXwUsBNRex9vwWB4Qxhv5BJQXmysScivKT6Q/AC3xiCOcczxtUcVMrTZ4DbM7M2"
+        crossorigin="anonymous"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f6f6f6;
+         color: #191919; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  form { display: flex; gap: 8px; margin-bottom: 16px; }
+  input { flex: 1; padding: 6px 8px; font: inherit; }
+  button, select { font: inherit; padding: 6px 10px; }
+  main { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+  video { width: 640px; max-width: 100%; background: #000; border-radius: 4px; }
+  aside { width: 280px; }
+  .card { background: #fff; border: 1px solid #e4e4e4; border-radius: 4px; padding: 12px;
+          margin-bottom: 12px; }
+  .label { color: #666; font-size: 13px; }
+  #level { font-size: 40px; font-weight: 700; color: #257de0; line-height: 1.1; }
+  #details, #bandwidth, #buffer { font-size: 15px; }
+  ol { margin: 4px 0 0; padding-left: 20px; font-size: 14px; max-height: 200px; overflow: auto; }
+  #error { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>HLS player</h1>
+<form id="form">
+  <input id="source" placeholder="Job id, or URL of a master.m3u8" aria-label="Stream">
+  <button>Load</button>
+</form>
+<main>
+  <video id="video" controls muted autoplay playsinline></video>
+  <aside>
+    <div class="card">
+      <div class="label">Playing now</div>
+      <div id="level">-</div>
+      <div id="details"></div>
+    </div>
+    <div class="card">
+      <label class="label" for="quality">Quality</label><br>
+      <select id="quality"><option value="-1">Auto</option></select>
+      <div id="bandwidth"></div>
+      <div id="buffer"></div>
+    </div>
+    <div class="card">
+      <div class="label">Changes of quality</div>
+      <ol id="changes"></ol>
+    </div>
+    <div id="error"></div>
+  </aside>
+</main>
+<script>
+const video = document.getElementById("video");
+const quality = document.getElementById("quality");
+const $ = id => document.getElementById(id);
+let hls = null;
+
+function streamUrl(text) {
+  text = text.trim();
+  // A job id is 32 hexadecimal characters; anything else is used as a URL
+  return /^[0-9a-f]{32}$/.test(text) ? `/streams/${text}/master.m3u8` : text;
+}
+
+function clock(seconds) {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function mbps(bits) {
+  return `${(bits / 1e6).toFixed(1)} Mb/s`;
+}
+
+function show(level, how) {
+  $("level").textContent = `${level.height}p`;
+  $("details").textContent = `${level.width}x${level.height} · ${mbps(level.bitrate)}`;
+  const item = document.createElement("li");
+  item.textContent = `${clock(video.currentTime)} → ${level.height}p (${how})`;
+  $("changes").prepend(item);
+}
+
+function load(text) {
+  const url = streamUrl(text);
+  if (!url) return;
+  if (hls) hls.destroy();
+  $("changes").innerHTML = $("error").textContent = "";
+  quality.length = 1;
+
+  if (window.Hls && Hls.isSupported()) {
+    // A short buffer (2 segments of 2 s), so this demo shows a slower network within a few
+    // seconds. A real service would keep more (hls.js keeps 30 s by default) to resist cuts
+    hls = new Hls({ maxBufferLength: 4, maxMaxBufferLength: 6 });
+    hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+      data.levels.forEach((level, index) => quality.add(new Option(`${level.height}p`, index)));
+      video.play().catch(() => {});  // some browsers block autoplay; the controls still work
+    });
+    hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) =>
+      show(hls.levels[data.level], hls.autoLevelEnabled ? "auto" : "chosen"));
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) $("error").textContent = `Cannot play the stream: ${data.details}`;
+    });
+    hls.loadSource(url);
+    hls.attachMedia(video);
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    // Safari plays HLS by itself, but it does not say which rendition it uses
+    video.src = url;
+    $("level").textContent = "Auto";
+    $("details").textContent = "Safari chooses the quality";
+  } else {
+    $("error").textContent = "This browser cannot play HLS";
+  }
+}
+
+quality.addEventListener("change", () => {
+  // nextLevel: the change starts at the next segment, without stopping the video
+  if (hls) hls.nextLevel = Number(quality.value);
+});
+
+setInterval(() => {
+  if (!hls) return;
+  if (hls.bandwidthEstimate) $("bandwidth").textContent =
+    `Measured network: ${mbps(hls.bandwidthEstimate)}`;
+  const ranges = video.buffered;
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= video.currentTime && video.currentTime <= ranges.end(i)) {
+      $("buffer").textContent = `Buffer: ${(ranges.end(i) - video.currentTime).toFixed(1)} s`;
+    }
+  }
+}, 500);
+
+$("form").addEventListener("submit", event => {
+  event.preventDefault();
+  load($("source").value);
+});
+
+const params = new URLSearchParams(location.search);
+const start = params.get("job") || params.get("src");
+if (start) {
+  $("source").value = start;
+  load(start);
+}
+</script>
+</body>
+</html>

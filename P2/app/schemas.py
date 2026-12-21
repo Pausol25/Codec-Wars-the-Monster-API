@@ -93,6 +93,7 @@ class JobStatus(BaseModel):
     seconds: float | None = Field(description="Time the conversion took")
     size_bytes: int | None = Field(description="Size of the result")
     result_url: str | None = Field(description="Where to download the result, when it is done")
+    stream_url: str | None = Field(None, description="Master playlist of the HLS stream, for ladders made with hls")
 
 
 class GOPFrame(BaseModel):

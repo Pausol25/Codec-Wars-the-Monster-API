@@ -15,10 +15,12 @@ delivered P1 and S2 work and must not be modified.
 |---|---|
 | `app/main.py` | HTTP only: validate input, call a service, map errors to status codes |
 | `app/schemas.py` | Pydantic models of the JSON answers |
+| `app/static/player.html` | HLS player at `/player`. hls.js from a CDN, checked with `integrity` |
 | `services/` | All the logic. Never imports FastAPI |
 | `services/ffmpeg.py` | `run_job()`: the only way the API runs FFmpeg |
 | `services/transcode.py` | One class per codec, and `convert()` |
 | `services/ladder.py` | `Ladder(encoder, rungs)`: several sizes with aligned keyframes |
+| `services/streaming.py` | HLS: cuts the ladder into segments of 2 s, without encoding again |
 | `services/codec_wars.py` | Benchmark of the codecs: time, size and VMAF |
 | `services/jobs.py` | Queue for long jobs: `create()`, then `start(job, task, *args)` |
 | `ffmpeg/watcher.py` | The worker that executes the jobs. Standard library only |
@@ -40,6 +42,7 @@ claims it by renaming it to `running/`, runs `ffmpeg` inside it and moves it to 
   image has Debian's 7.1, without `libvmaf`. Test in Docker: defaults change between versions.
 - Before VMAF both videos need the same size, `fps`, pixel format and start time. WebM rounds
   times to milliseconds, and without `fps=` the score is wrong by tens of points.
+- Read ffprobe as JSON, not CSV: with a `.ts` file, FFmpeg 7.1 writes each value twice in CSV.
 
 ## Rules
 

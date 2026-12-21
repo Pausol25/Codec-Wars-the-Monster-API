@@ -211,6 +211,16 @@ def video_info(data, path="input"):
     }
 
 
+def has_audio(path):
+    """True if the file that is already at `path` has an audio stream."""
+    args = ["-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0",
+            "-show_entries", "stream=index", "-of", "json", "-o", "probe.json", path]
+    try:
+        return bool(json.loads(run_job({}, args, "probe.json", probe=True)).get("streams"))
+    except ValueError as error:
+        raise FFmpegError("Invalid ffprobe JSON") from error
+
+
 def resize_video(data, width, height):
     # Reject still images and audio-only uploads before encoding.
     video_info(data)

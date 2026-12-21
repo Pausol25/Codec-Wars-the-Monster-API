@@ -67,7 +67,7 @@ def count_frames(path):
 def test_converts_to_each_codec(real_worker, tmp_path, codec, name, container, audio):
     # Odd dimensions, 4:4:4 colour and 5.1 audio: the encoders reject all three as they are
     data = make_clip(tmp_path / "in.mkv", "-f", "lavfi", "-i", "anullsrc=cl=5.1(side)",
-                     "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "ac3")
+                     "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "ac3", seconds=2)
     response = convert(data, codec=codec, bitrate_kbps=300)
     assert response.status_code == 202, response.text
     report = wait(response.json()["id"])
@@ -83,7 +83,38 @@ def test_converts_to_each_codec(real_worker, tmp_path, codec, name, container, a
     assert (video["codec_name"], video["pix_fmt"]) == (name, "yuv420p")
     assert (video["width"], video["height"]) == (162, 98)
     assert (sound["codec_name"], sound["channels"]) == (audio, 2)
-    assert float(probe["format"]["duration"]) == pytest.approx(1, abs=0.15)
+    assert float(probe["format"]["duration"]) == pytest.approx(2, abs=0.15)
+
+
+@pytest.mark.parametrize("codec, video, audio, output", [
+    ("vp8", ["-c:v", "libvpx", "-b:v", "800k", "-pix_fmt", "yuv420p",
+             "-deadline", "good", "-cpu-used", "4"], "libopus", "vp8.webm"),
+    ("vp9", ["-c:v", "libvpx-vp9", "-b:v", "800k", "-pix_fmt", "yuv420p",
+             "-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-tile-columns", "2"],
+     "libopus", "vp9.webm"),
+    ("h265", ["-c:v", "libx265", "-b:v", "800k", "-pix_fmt", "yuv420p", "-preset", "medium",
+              "-tag:v", "hvc1", "-movflags", "+faststart"], "aac", "h265.mp4"),
+    ("av1", ["-c:v", "libsvtav1", "-b:v", "800k", "-pix_fmt", "yuv420p", "-preset", "8",
+             "-movflags", "+faststart"], "aac", "av1.mp4"),
+])
+def test_ffmpeg_arguments_of_each_codec(monkeypatch, codec, video, audio, output):
+    # Without FFmpeg: only the commands that convert() sends to the worker
+    commands = []
+    monkeypatch.setattr(ffmpeg, "run_job",
+                        lambda files, args, *rest, **kw: commands.append(args) or 1)
+    job = jobs.Job("abc", "/nowhere")
+    assert transcode.convert(job, codec, 800, {"duration": "10"}) == output
+
+    source = ["-protocol_whitelist", "file", "-i", "../../transcodes/abc/input",
+              "-map", "0:V:0", "-vf", transcode.EVEN_SIZE, "-fps_mode", "vfr", *video]
+    sound = ["-map", "0:a:0?", "-c:a", audio, "-b:a", "128k", "-ac", "2"]
+    final = ["-progress", "../../transcodes/abc/progress.txt", *source]
+    if codec in ("vp8", "vp9"):  # two passes: the first one only writes the log
+        log = ["-passlogfile", "../../transcodes/abc/passlog"]
+        assert commands[0] == [*source, "-pass", "1", *log, "-f", "null", "-"]
+        final += ["-pass", "2", *log]
+    assert commands[-1] == [*final, *sound, f"../../transcodes/abc/{output}"]
+    assert len(commands) == transcode.ENCODERS[codec].passes
 
 
 @needs_ffmpeg
