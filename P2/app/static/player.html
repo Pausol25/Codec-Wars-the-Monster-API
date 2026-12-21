@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- player.html - HLS player for the streams of /video/ladder with hls=true (P2 exercise 5).
-     Open /player?job=<id>. It shows which rendition is playing and every change of quality. -->
+     Open /player?job=<id>, or /player?src=<URL of a master.m3u8>. It shows which rendition
+     is playing and every change of quality. The frontend (exercise 6) adds embed=1. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -28,6 +29,16 @@
   #details, #bandwidth, #buffer { font-size: 15px; }
   ol { margin: 4px 0 0; padding-left: 20px; font-size: 14px; max-height: 200px; overflow: auto; }
   #error { color: #b00020; }
+  /* ?embed=1: inside another page (the frontend): only the video and the panel, side by
+     side in any width, and dark like the frontend */
+  .embed { padding: 12px; background: #0f0d24; color: #ecebff; }
+  .embed h1, .embed form { display: none; }
+  .embed main { flex-wrap: nowrap; gap: 12px; }
+  .embed video { width: auto; flex: 1; min-width: 0; }
+  .embed aside { width: 230px; flex: none; }
+  .embed .card { background: #17142f; border-color: #3a3470; }
+  .embed .label { color: #a9a6d6; }
+  .embed #level { color: #3ee6ff; }
 </style>
 </head>
 <body>
@@ -141,6 +152,7 @@ $("form").addEventListener("submit", event => {
 });
 
 const params = new URLSearchParams(location.search);
+if (params.has("embed")) document.body.classList.add("embed");
 const start = params.get("job") || params.get("src");
 if (start) {
   $("source").value = start;

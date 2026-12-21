@@ -16,6 +16,7 @@ delivered P1 and S2 work and must not be modified.
 | `app/main.py` | HTTP only: validate input, call a service, map errors to status codes |
 | `app/schemas.py` | Pydantic models of the JSON answers |
 | `app/static/player.html` | HLS player at `/player`. hls.js from a CDN, checked with `integrity` |
+| `frontend/` | Web page (nginx, port 8080). `/api/` goes to the API. No framework |
 | `services/` | All the logic. Never imports FastAPI |
 | `services/ffmpeg.py` | `run_job()`: the only way the API runs FFmpeg |
 | `services/transcode.py` | One class per codec, and `convert()` |

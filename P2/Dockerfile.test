@@ -15,6 +15,8 @@ COPY app/ ./app/
 COPY services/ ./services/
 COPY ffmpeg/ ./ffmpeg/
 COPY tests/ ./tests/
+COPY frontend/ ./frontend/
+COPY compose.yaml .
 COPY pytest.ini .
 
 

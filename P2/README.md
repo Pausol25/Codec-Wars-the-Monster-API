@@ -10,14 +10,15 @@ it continues our S2 project, which is in [`../P1/`](../P1/).
 | [3. Codec Wars](#3-codec-wars) | [Table, chart](results/) and analysis |
 | [4. Encoding ladder](#4-encoding-ladder) | `POST /video/ladder` and its justification |
 | [5. HLS streaming](#5-hls-streaming) | `hls=true` in `POST /video/ladder`, `/player` and [GIF](screenshots/ex5_quality_switching.gif) |
+| [6. Frontend](#6-frontend) | http://127.0.0.1:8080 and [screenshots](#6-frontend) |
 
 ## How to run it
 
 With Docker open, from this folder:
 
 ```bash
-docker compose up --build               # then open http://127.0.0.1:8000/docs
-docker compose run --build --rm tests   # 255 tests, 99% coverage
+docker compose up --build               # web: http://127.0.0.1:8080, API: http://127.0.0.1:8000/docs
+docker compose run --build --rm tests   # 261 tests, 99% coverage
 ```
 
 On Windows use `127.0.0.1`, because `localhost` gets stuck with big files.
@@ -225,3 +226,39 @@ second 20.
 
 It was recorded with [scripts/record_player.py](scripts/record_player.py), which opens the player
 in Brave without a window and changes the network.
+
+---
+
+## 6. Frontend
+
+A web page in the "Codec Wars" arcade style, at **http://127.0.0.1:8080**. It starts with
+`docker compose up`, in its own container (nginx).
+
+1. **Insert video:** choose or drop a video, up to 200 MiB.
+2. **Choose your fighter:** one of the four codecs of exercise 2, with its bitrate, or the ladder of
+   exercise 4. Each card shows the result of the codec in exercise 3.
+3. **Fight:** a bar shows the upload and then the progress of the job, with the step it is in
+   (for the ladder, like `720p (2/4): encoding`) and the time.
+4. **You win:** the converted video plays in the page. For the ladder, the HLS player of exercise 5
+   plays the stream, and there is a table with the renditions to download. If something fails, the
+   page says "K.O." and the reason that the API gave.
+
+| Choose | Progress |
+|---|---|
+| ![Video and codec chosen](screenshots/ex6_setup.png) | ![AV1 encoding at 41%](screenshots/ex6_progress.png) |
+| **Result: AV1** | **Result: ladder** |
+| ![The AV1 video playing](screenshots/ex6_result_av1.png) | ![The HLS player and the renditions](screenshots/ex6_result_ladder.png) |
+
+### Decisions
+
+- **nginx in front of the API:** the page calls `/api/...` and nginx passes it to the API. The
+  browser sees only one address, so the upload needs no CORS and the page does not need to know the
+  API's port.
+- **No framework:** HTML, CSS and JavaScript in three files: [index.html](frontend/index.html),
+  [style.css](frontend/style.css) and [app.js](frontend/app.js).
+- **The player of exercise 5 is reused** inside the page (`/player?embed=1`), not copied.
+- **H.265:** many browsers cannot play it. The page asks the browser first and, if it cannot, says so
+  and offers the download.
+
+Screenshots made with [scripts/frontend_demo.py](scripts/frontend_demo.py), which uses the page in
+Brave like a person: AV1, the ladder, a file that is not a video, and H.265.

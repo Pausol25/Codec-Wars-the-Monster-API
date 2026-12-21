@@ -248,3 +248,53 @@ the agent, limiting the network of the browser, or by the student, with DevTools
 plays HLS by itself, but nobody has opened it. Nor going up again after a slow network in a longer
 video.
 
+---
+
+## Exercise 6 - Frontend
+
+> Exercise 6. Build a frontend for the monster API with HTML. It must: upload a video, choose
+> between a single codec (exercise 2) or the ladder (exercise 4), show the progress of the job while
+> it runs, and play the result (the converted file, or the HLS/DASH stream with the player from
+> exercise 5). Style:"Codec Wars" arcade look]. Add it to compose.yaml so it starts with everything
+> else.
+
+### What the agent built
+
+1. `frontend/`: `index.html`, `style.css` and `app.js` without a framework, `nginx.conf` and a
+   `Dockerfile` with nginx 1.29.
+2. A `frontend` service in `compose.yaml`, at port 8080. nginx passes `/api/` to the API.
+3. `?embed=1` in the player of exercise 5, so the page can show it in an iframe.
+4. `tests/test_frontend.py`: 6 tests that compare the page with the API (routes, form fields,
+   codecs, bitrate limits) and check nginx and compose.
+5. `scripts/frontend_demo.py`: uses the page in headless Brave and takes the screenshots.
+
+### Decisions that the prompt left to us
+
+- **nginx as a proxy** instead of opening the API to other origins: one address, no CORS.
+- **The upload with `XMLHttpRequest`**, because `fetch` cannot report its progress.
+- **The codec cards show real numbers** from exercise 3 (VMAF and time), not invented "power" bars.
+- **The ladder always uses `hls=true`**, because the page has to play it.
+
+### Bugs and wrong turns
+
+- In the first screenshots the player did not fit in the iframe: its panel went below the video and
+  was cut. The embedded player now puts them side by side at any width, with dark colours.
+- The scan lines of the arcade look made the white player grey; they are lighter now.
+- The demo script failed the first time because it declared the same JavaScript variable twice.
+  It was a bug of the script, not of the page.
+- The first version of a test looked for a route written with the wrong quotes.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| All the tests in Docker | 261 passed |
+| Changing the API (a route, a codec, the bitrate limit, a field) or nginx or compose | Each change makes a test of `test_frontend.py` fail |
+| AV1 through the page (Brave, headless) | Progress shown, 3.0 MB in 10.7 s, plays at 1920x1080 |
+| Ladder through the page | 4 renditions in 28.8 s; the embedded player plays 1080p |
+| A text file | "K.O. - Cannot read video file" |
+| H.265 | Brave on this computer plays it, so no message. Pretending that it cannot (`canPlayType` returns "") shows the message |
+
+**Not verified:** Firefox and Safari, a phone, a video of 200 MiB, and a person using the page
+(only the script did).
+

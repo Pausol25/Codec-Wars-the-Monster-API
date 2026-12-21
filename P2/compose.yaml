@@ -1,14 +1,21 @@
-# compose.yaml - runs the two containers together:
-#   api     the FastAPI app (Dockerfile in this folder)
-#   ffmpeg  the FFmpeg container (ffmpeg/Dockerfile) running watcher.py
+# compose.yaml - runs the containers together:
+#   frontend  the web page, at http://127.0.0.1:8080 (frontend/Dockerfile)
+#   api       the FastAPI app (Dockerfile in this folder)
+#   ffmpeg    the FFmpeg container (ffmpeg/Dockerfile) running watcher.py
 # They talk through a shared volume mounted at /data in both: the API leaves
 # a job folder in /data/jobs, the watcher runs ffmpeg and puts the result in
 # /data/done, and the API reads it back.
 #
-# Start:  docker compose up --build      (then open http://localhost:8000/docs)
+# Start:  docker compose up --build      (then open http://127.0.0.1:8080, or :8000/docs)
 # Stop:   Ctrl+C, then docker compose down
 
 services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"            # the page; it reaches the API through nginx at /api/
+    depends_on:
+      - api
   api:
     build: .
     ports:
