@@ -23,7 +23,7 @@ from services.color import ColorTranslator
 from services.mini_jpeg import MiniJPEG
 
 from app.schemas import BattleResult, JobStatus, VideoGOP, VideoInfo, VideoTracks
-from services import battle, codec_wars, jobs, ladder, streaming, transcode
+from services import battle, codec_wars, jobs, ladder, quality, streaming, transcode
 
 
 @asynccontextmanager
@@ -327,17 +327,34 @@ def save_upload(file: UploadFile, path: str):
 
 def start_transcode(file: UploadFile, task, *args) -> JobStatus:
     """Save and check the upload now, and leave the encoding for later."""
+    return start_job({"input": file}, task, *args)
+
+
+def start_job(uploads: dict[str, UploadFile], task, *args) -> JobStatus:
+    """Save and check each upload as the file with its name, and queue the task.
+
+    The task gets the video_info() of each upload after `args`. With more than one
+    upload, a 400 says which one is wrong.
+    """
     job = job_queue.create()
+    infos = []
     try:
-        save_upload(file, os.path.join(job.folder, "input"))
-        info = call_ffmpeg(ffmpeg.video_info, None, transcode.shared_path(job.id, "input"))
-    except ffmpeg.InvalidVideo as error:
+        for name, file in uploads.items():
+            try:
+                save_upload(file, os.path.join(job.folder, name))
+                infos.append(call_ffmpeg(ffmpeg.video_info, None,
+                                         transcode.shared_path(job.id, name)))
+            except ffmpeg.InvalidVideo as error:
+                raise HTTPException(400, str(error)) from error
+    except HTTPException as error:
         job_queue.discard(job)
-        raise HTTPException(400, str(error)) from error
+        if error.status_code == 400 and len(uploads) > 1:
+            error.detail = f"{name}: {error.detail}"
+        raise
     except Exception:
         job_queue.discard(job)
         raise
-    job_queue.start(job, task, *args, info)
+    job_queue.start(job, task, *args, *infos)
     return job_status(job.id)
 
 
@@ -386,6 +403,24 @@ def video_ladder(
     With `hls`, the renditions are also cut into segments of 2 s, and `stream_url` gives
     the master playlist to open in a player."""
     return start_transcode(file, streaming.create_hls_ladder if hls else ladder.create_ladder)
+
+
+@app.post("/video/vmaf", status_code=202, tags=["quality"],
+          summary="Compare two videos with VMAF, PSNR and SSIM", responses=FFMPEG_ERRORS)
+def video_vmaf(
+    reference: Annotated[UploadFile, File(description="The original video, up to 200 MiB")],
+    distorted: Annotated[UploadFile, File(description="The encoded video, up to 200 MiB")],
+    seconds: Annotated[int | None, Form(ge=1, le=60,
+                                        description="Compare only the start")] = None,
+) -> JobStatus:
+    """Measures how similar `distorted` is to `reference`. The result of the job is a JSON
+    file with `vmaf` (mean over frames), `vmaf_min` (worst frame), `psnr` and `ssim`.
+
+    Both videos are compared at the size and frame rate of the reference, up to the end of
+    the shorter one. A smaller `distorted`, like a rung of the ladder, is scaled up first
+    (bicubic), and `scaled` is true."""
+    return start_job({"reference": reference, "distorted": distorted},
+                     quality.measure, seconds)
 
 
 @app.get("/jobs/{job_id}", tags=["transcoding"], summary="Progress of a job")
