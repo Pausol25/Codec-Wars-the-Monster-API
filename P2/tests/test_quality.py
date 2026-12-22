@@ -82,6 +82,16 @@ def test_seconds_compares_only_the_start(vmaf_worker, tmp_path):
     assert compare(data, data, seconds=1)["frames"] == 24
 
 
+def test_missing_frames_do_not_add_frames(vmaf_worker, tmp_path):
+    # Frames 20-40 are missing, like at the end of our Big Buck Bunny clip. Cut at 1 s,
+    # fps= alone filled the gap up to 1.7 s, more frames than expected, and the job failed.
+    data = make_clip(tmp_path / "gap.mp4", "-vf", "select='not(between(n,20,40))'",
+                     "-fps_mode", "passthrough", rate=24, seconds=3)
+    result = compare(data, data, seconds=1)
+    assert result["reference"]["fps"] == 17.0  # the average: 51 frames in 3 s
+    assert result["frames"] == 17
+
+
 # --- Errors ------------------------------------------------------------------------
 
 @needs_ffmpeg
@@ -119,6 +129,16 @@ def test_a_file_over_the_limit_gives_the_same_error_as_convert(data_dir, monkeyp
     assert os.listdir(data_dir / "transcodes") == []
 
 
+def test_an_unexpected_error_also_deletes_the_uploads(data_dir, monkeypatch):
+    def broken(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ffmpeg, "video_info", broken)
+    with pytest.raises(OSError):
+        post(b"1234", b"1234")
+    assert os.listdir(data_dir / "transcodes") == []
+
+
 # --- Without FFmpeg: the command and the reuse -------------------------------------
 
 def run_compare_without_ffmpeg(monkeypatch, tmp_path, frames=30):
@@ -152,6 +172,7 @@ def test_compare_scales_both_videos_to_the_reference(monkeypatch, tmp_path):
     graph = args[args.index("-lavfi") + 1]
     same = "scale=1280:720:flags=bicubic,"
     assert graph.count(same) == 2 and graph.count("fps=30.0,") == 2
+    assert graph.count("setpts=PTS-STARTPTS,trim=duration=1[") == 2
     assert "model=version=vmaf_v0.6.1:feature=name=psnr|name=float_ssim" in graph
 
 

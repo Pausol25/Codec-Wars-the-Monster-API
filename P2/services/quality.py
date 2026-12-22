@@ -23,8 +23,10 @@ def compare(job, distorted, reference, size, fps, seconds, label=""):
     # Both videos go through the same filters, so size, frame rate, pixel format and
     # start time match. The frame rate is essential: WebM rounds times to milliseconds
     # and without fps= libvmaf pairs the wrong frames (we saw 60 instead of 99).
+    # trim after fps: when frames are missing near the end, fps= fills the gap up to the
+    # last timestamp it has seen, after -t (Big Buck Bunny gave 604 frames instead of 602)
     same = (f"scale={width}:{height}:flags=bicubic,{transcode.EVEN_SIZE},"
-            f"fps={fps},format=yuv420p,setpts=PTS-STARTPTS")
+            f"fps={fps},format=yuv420p,setpts=PTS-STARTPTS,trim=duration={seconds}")
     log = transcode.shared_path(job.id, LOG_NAME)
     # psnr and float_ssim are libvmaf features: one decode gives the three metrics
     graph = (f"[0:V:0]{same}[distorted];[1:V:0]{same}[reference];[distorted][reference]"
