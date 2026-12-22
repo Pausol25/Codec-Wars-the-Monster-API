@@ -401,3 +401,75 @@ failed. It now looks for Git's bash.
 
 **Not verified:** a real run on GitHub: the environment and its secret must be created by a person
 with admin rights in the repository.
+
+### 4. The whole pipeline: issue #5 → pull request → AI review
+
+> Exercise 7, the full pipeline. Our target branch is `P2`. [...] Step 1 - Create the issue: We
+> reviewed and approved the issue below (the first draft was AI-assisted; we decided its content).
+> Create it in marmorato/build-your-own-jpeg with exactly this title and body, without rewriting
+> anything [...] Step 2 - Implement it: Create a branch from the latest `origin/P2` called
+> `feature/issue-<number>`. Follow `P2/AI_CONTEXT.md` and its Definition of done. Reuse
+> `services/jobs.py`, the upload checks and the VMAF code of `services/codec_wars.py` instead of
+> copying. Cover every acceptance criterion with a test, including the error cases. Run the whole
+> suite in Docker (`docker compose run --build --rm tests`) and on the host, and paste the real
+> output. Small commits with clear messages. Do not touch `.github/` or `P2/scripts/ai_review.py`:
+> the PR must not change the reviewer. Step 3 - Open the Pull Request [...] against `P2` [...]
+> Do not merge it, do not approve anything, and do not enable auto-merge. Step 4 - Stop and report
+> [...]
+
+The issue is [#5](https://github.com/marmorato/build-your-own-jpeg/issues/5): `POST /video/vmaf`,
+compare two videos with VMAF, PSNR and SSIM. It was published with `gh issue create --body-file`,
+word for word.
+
+**What the agent built** (branch `feature/issue-5`):
+
+1. `services/quality.py`: `compare()` runs libvmaf once and returns VMAF (mean and worst frame),
+   PSNR and SSIM (`feature=name=psnr|name=float_ssim`). `measure()` is the job of the endpoint.
+2. `services/codec_wars.py` now calls `compare()`: the libvmaf command exists only once.
+3. `app/main.py`: `POST /video/vmaf`. `start_job()` saves and probes several uploads (the old
+   `start_transcode()` now calls it with one), so the size limit, the 413 and the 400 are the same
+   code as in `/video/convert`. With two uploads the 400 says which field is wrong.
+4. `tests/test_quality.py`: 18 tests, one or more for each acceptance criterion.
+
+**Decisions that the issue did not cover:**
+
+- `psnr` and `ssim` are of the luma (Y) only. libvmaf also gives PSNR of the colour planes.
+- Identical videos give `psnr` 60: it is libvmaf's ceiling for 8-bit, not infinity.
+- The result file is `quality.json`; libvmaf's frame-by-frame log (`vmaf.json`) stays in the folder
+  of the job, as in Codec Wars, but is not part of the result.
+- A reference without frame rate, or two videos without duration and without `seconds`, make the
+  job end in error (not a 400), as Codec Wars does with an unknown frame rate.
+- The frame rate is ffprobe's `avg_frame_rate`, as everywhere in the project. In a video with
+  missing frames it is the average (a test clip with 51 frames in 3 s gives 17 fps).
+
+**Bugs and wrong turns:**
+
+- **The real video found a bug that the generated clips did not.** With Big Buck Bunny and its
+  720p rung the job failed: `VMAF compared 604 frames instead of 602`. Our clip has a gap before its
+  last frame, and `fps=` filled it up to the last timestamp it had seen, after `-t`. Fix:
+  `trim=duration=` after `fps=`. A new test reproduces it with `testsrc` and 21 frames removed; it
+  fails without the fix (`29 frames instead of 17`).
+- Three tests were wrong at first, not the code: the agent expected `vmaf_min` >= 99 for a video
+  against itself (it is 97.43: libvmaf gives the first frame no motion score; the issue only asks
+  `vmaf` >= 99), a folder that does not exist after a 422, and a wrong list index.
+- The first version of the 413 test was convoluted; it was rewritten.
+
+**Verification:**
+
+| Check | Result |
+|---|---|
+| Codec Wars `vmaf()` on the same 3 encoded files, before and after (twice: after the move and after `trim`) | Identical: VP9 99.84 / 95.18, H.265 99.17 / 87.46, AV1 99.56 / 89.07, 30 frames |
+| A clip against itself | `vmaf` 99.89, `ssim` 1.0, `psnr` 60 |
+| H.264 at 100 kb/s and at 3000 kb/s (testsrc2, 640x360) | `vmaf` 63.47 and 99.87 |
+| 640x360 for 1 s against 1280x720 for 2 s | `scaled: true`, 24 frames, `vmaf` 85.72 |
+| 30 fps against a 24 fps reference | 24 frames, `vmaf` 83.24 (paired one to one, by hand: 73.83 and 30 frames) |
+| `curl` with BBB (20 s, 1080p) and its 720p rung, API in Docker | `vmaf` 94.63, 602 frames, 15 s |
+| `curl` with `README.md` as `reference`, and without `distorted` | 400 `reference: Cannot read video file`, and 422 |
+| Removing each part (scaling, `-t` of the reference, shortest instead of longest, `scaled`, luma PSNR, frame check, `seconds`, the field name, deleting the uploads twice, `trim`) | Each one makes a test fail |
+| `test_quality.py` and `test_codec_wars.py` on the host | 23 passed |
+| All the tests on the host | 284 passed, 5 skipped (they need the FFmpeg container) |
+| All the tests in Docker | 285 passed, 4 skipped; 99% coverage, `quality.py` and `main.py` 100% |
+
+**Not verified:** a file of more than 200 MiB was never uploaded: the test lowers the limit to
+4 bytes, as the test of `/video/convert` does. The AI review itself only
+runs after a person approves the `ai-review` environment.

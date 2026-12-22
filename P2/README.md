@@ -11,7 +11,7 @@ it continues our S2 project, which is in [`../P1/`](../P1/).
 | [4. Encoding ladder](#4-encoding-ladder) | `POST /video/ladder` and its justification |
 | [5. HLS streaming](#5-hls-streaming) | `hls=true` in `POST /video/ladder`, `/player` and [GIF](screenshots/ex5_quality_switching.gif) |
 | [6. Frontend](#6-frontend) | http://127.0.0.1:8080 and [screenshots](#6-frontend) |
-| [7. AI pipeline](#7-ai-pipeline) | [Workflow](../.github/workflows/ai-review.yml) that reviews every pull request |
+| [7. AI pipeline](#7-ai-pipeline) | [Workflow](../.github/workflows/ai-review.yml) that reviews every pull request, and [issue #5](https://github.com/marmorato/build-your-own-jpeg/issues/5) → `POST /video/vmaf` |
 
 ## How to run it
 
@@ -19,7 +19,7 @@ With Docker open, from this folder:
 
 ```bash
 docker compose up --build               # web: http://127.0.0.1:8080, API: http://127.0.0.1:8000/docs
-docker compose run --build --rm tests   # 267 tests, 99% coverage
+docker compose run --build --rm tests   # 285 tests, 99% coverage
 ```
 
 On Windows use `127.0.0.1`, because `localhost` gets stuck with big files.
@@ -296,3 +296,37 @@ Details:
 
 To see what it would send, without calling any API: `python scripts/ai_review.py --dry-run BASE HEAD`
 (from the root of the repository).
+
+### The whole pipeline: issue → pull request → AI review
+
+We wrote [issue #5](https://github.com/marmorato/build-your-own-jpeg/issues/5) (a new endpoint).
+The agent implemented it in the branch `feature/issue-5` and opened a pull request against `P2`;
+the workflow above reviews it, and we decide whether to merge.
+
+### `POST /video/vmaf`: compare two videos
+
+Gives VMAF, PSNR and SSIM of a `distorted` video against a `reference`, for example a rung of the
+ladder against the original. Like `/video/convert`, it is a job: it answers `202` at once.
+
+```bash
+curl -F reference=@media/bbb_20s.mp4 -F distorted=@720p.mp4 http://127.0.0.1:8000/video/vmaf
+curl http://127.0.0.1:8000/jobs/{id}           # progress
+curl http://127.0.0.1:8000/jobs/{id}/result    # the result
+```
+
+With `720p.mp4` taken from the ladder of exercise 4 (`GET /jobs/{id}/files/720p.mp4`), the result
+was (15 s in Docker):
+
+```json
+{"vmaf": 94.63, "vmaf_min": 78.19, "psnr": 45.11, "ssim": 0.9986, "frames": 602,
+ "reference": {"width": 1920, "height": 1080, "fps": 30.0},
+ "distorted": {"width": 1280, "height": 720, "fps": 30.0},
+ "scaled": true, "model": "vmaf_v0.6.1"}
+```
+
+- `vmaf` is the mean over the frames and `vmaf_min` the worst frame. `psnr` and `ssim` are of the
+  luma (brightness).
+- A smaller `distorted` is scaled up to the size of the reference (bicubic), and `scaled` is true.
+- Both are compared at the frame rate of the reference, up to the end of the shorter one. The
+  optional `seconds` (1-60) compares only the start.
+- Codec Wars measures with the same function ([services/quality.py](services/quality.py)).

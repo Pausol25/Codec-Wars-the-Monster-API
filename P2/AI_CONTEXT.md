@@ -23,6 +23,7 @@ delivered P1 and S2 work and must not be modified.
 | `services/ladder.py` | `Ladder(encoder, rungs)`: several sizes with aligned keyframes |
 | `services/streaming.py` | HLS: cuts the ladder into segments of 2 s, without encoding again |
 | `services/codec_wars.py` | Benchmark of the codecs: time, size and VMAF |
+| `services/quality.py` | `compare()`: VMAF, PSNR and SSIM of two videos. Codec Wars uses it too |
 | `services/jobs.py` | Queue for long jobs: `create()`, then `start(job, task, *args)` |
 | `ffmpeg/watcher.py` | The worker that executes the jobs. Standard library only |
 | `scripts/` | Experiments run by hand on the host, not part of the API |
