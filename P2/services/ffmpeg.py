@@ -194,20 +194,30 @@ def _is_still_image(format_name):
     return format_name.startswith("image2") or format_name.endswith("_pipe")
 
 
+def _probe(files, args, output, path="input"):
+    """Run ffprobe on the uploaded `path` and return the file it writes."""
+    return run_job(files, ["-v", "error", "-protocol_whitelist", "file", *args,
+                           "-o", output, path], output, probe=True)
+
+
+def _probe_json(files, args, error, path="input"):
+    """ffprobe's JSON report as a dict; FFmpegError(error) if it is not JSON."""
+    # Outside the try: the InvalidVideo of an unreadable file is a ValueError too
+    raw = _probe(files, [*args, "-of", "json"], "probe.json", path)
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise FFmpegError(error) from exc
+
+
 def video_info(data, path="input"):
     """Describe a video: `data`, or a file that is already at `path` if data is None."""
-    args = [
-        "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
+    files = {} if data is None else {"input": data}
+    report = _probe_json(files, [
+        "-select_streams", "V:0",
         "-show_entries", "stream=codec_name,profile,width,height,pix_fmt,avg_frame_rate,"
         "bit_rate,duration:format=format_name,duration",
-        "-of", "json", "-o", "probe.json", path,
-    ]
-    files = {} if data is None else {"input": data}
-    raw = run_job(files, args, "probe.json", probe=True)
-    try:
-        report = json.loads(raw)
-    except ValueError as error:
-        raise FFmpegError("Invalid ffprobe JSON") from error
+    ], "Invalid ffprobe JSON", path)
 
     container = report.get("format", {})
     name = container.get("format_name", "")
@@ -233,12 +243,9 @@ def video_info(data, path="input"):
 
 def has_audio(path):
     """True if the file that is already at `path` has an audio stream."""
-    args = ["-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0",
-            "-show_entries", "stream=index", "-of", "json", "-o", "probe.json", path]
-    try:
-        return bool(json.loads(run_job({}, args, "probe.json", probe=True)).get("streams"))
-    except ValueError as error:
-        raise FFmpegError("Invalid ffprobe JSON") from error
+    report = _probe_json({}, ["-select_streams", "a:0", "-show_entries", "stream=index"],
+                         "Invalid ffprobe JSON", path)
+    return bool(report.get("streams"))
 
 
 def resize_video(data, width, height):
@@ -272,14 +279,8 @@ def convert_chroma(data, subsampling):
 
 
 def _probe_streams(data, entries):
-    probe_args = [
-        "-v", "error", "-protocol_whitelist", "file",
-        "-show_entries", entries,
-        "-of", "json", "-o", "probe.json", "input",
-    ]
-    raw = run_job({"input": data}, probe_args, "probe.json", probe=True)
+    report = _probe_json({"input": data}, ["-show_entries", entries], "Invalid ffprobe report")
     try:
-        report = json.loads(raw)
         streams = report["streams"]
         name = report.get("format", {}).get("format_name", "")
         if not isinstance(streams, list) or any(
@@ -358,12 +359,10 @@ def multitrack_video(data):
 
 def motion_vectors(data):
     # codecview silently passes frames through if the decoder exports no vectors.
-    probe_args = [
-        "-v", "error", "-protocol_whitelist", "file", "-flags2", "+export_mvs",
-        "-select_streams", "V:0", "-show_entries", "frame_side_data=side_data_type",
-        "-of", "csv=p=0", "-o", "frames.csv", "input",
-    ]
-    frames = run_job({"input": data}, probe_args, "frames.csv", probe=True)
+    frames = _probe({"input": data}, [
+        "-flags2", "+export_mvs", "-select_streams", "V:0",
+        "-show_entries", "frame_side_data=side_data_type", "-of", "csv=p=0",
+    ], "frames.csv")
     if b"Motion vectors" not in frames:
         raise InvalidVideo("No motion vectors available from the video decoder")
 
@@ -404,14 +403,10 @@ def yuv_histogram(data):
 
 
 def video_gop(data):
-    args = [
-        "-v", "error", "-protocol_whitelist", "file", "-select_streams", "V:0",
-        "-show_entries", "frame=pict_type,pkt_size:format=format_name",
-        "-of", "json", "-o", "probe.json", "input",
-    ]
-    raw = run_job({"input": data}, args, "probe.json", probe=True)
+    report = _probe_json({"input": data}, [
+        "-select_streams", "V:0", "-show_entries", "frame=pict_type,pkt_size:format=format_name",
+    ], "Invalid ffprobe frame report")
     try:
-        report = json.loads(raw)
         name = report["format"]["format_name"]
         records = report["frames"]
         if not isinstance(name, str) or not isinstance(records, list):
