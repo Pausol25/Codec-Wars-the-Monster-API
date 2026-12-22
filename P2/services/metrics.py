@@ -1,4 +1,4 @@
-# metrics.py - image quality metrics shared by Mini-JPEG, DWT and FFmpeg.
+# metrics.py - image quality metrics shared by Mini-JPEG, FFmpeg and the battle.
 
 import numpy as np
 from skimage.metrics import structural_similarity
