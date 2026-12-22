@@ -1,6 +1,7 @@
 # metrics.py - image quality metrics shared by Mini-JPEG, DWT and FFmpeg.
 
 import numpy as np
+from skimage.metrics import structural_similarity
 
 
 def psnr_value(original, compressed):
@@ -9,8 +10,6 @@ def psnr_value(original, compressed):
     if mse == 0:
         return mse, float("inf")
     return mse, 10 * np.log10(255 ** 2 / mse)
-
-from skimage.metrics import structural_similarity
 
 
 def ssim_value(original, compressed):
