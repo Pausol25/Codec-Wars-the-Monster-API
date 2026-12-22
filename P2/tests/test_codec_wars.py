@@ -1,4 +1,5 @@
 """Tests for the codec comparison: /video/codec-wars."""
+import io
 import json
 import os
 import subprocess
@@ -76,3 +77,20 @@ def test_vmaf_with_missing_frames_is_an_error(tmp_path, monkeypatch):
 def test_unknown_frame_rate():
     with pytest.raises(ffmpeg.InvalidVideo):
         codec_wars.benchmark(None, 1000, 1, 1, {"fps": None})
+
+
+def test_cpu_name_without_proc_cpuinfo(monkeypatch):
+    def missing(*args, **kwargs):
+        raise OSError("no /proc here")
+    monkeypatch.setattr(codec_wars, "open", missing, raising=False)
+    monkeypatch.setattr(codec_wars.platform, "processor", lambda: "")
+    monkeypatch.setattr(codec_wars.platform, "machine", lambda: "test-machine")
+    assert codec_wars.cpu_name() == "test-machine"
+
+
+def test_cpu_name_without_model_name(monkeypatch):
+    # ARM processors have no "model name" line in /proc/cpuinfo
+    monkeypatch.setattr(codec_wars, "open", lambda *a, **kw: io.StringIO("processor\t: 0\n"),
+                        raising=False)
+    monkeypatch.setattr(codec_wars.platform, "processor", lambda: "test-cpu")
+    assert codec_wars.cpu_name() == "test-cpu"

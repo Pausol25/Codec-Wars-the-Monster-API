@@ -67,6 +67,17 @@ class TestRunJob:
         with pytest.raises(ffmpeg.FFmpegTimeout, match="0.2 s"):
             ffmpeg.run_job({}, ["-version"], "o.png")
 
+    def test_error_from_the_worker_raises(self, worker, data_dir):
+        # the worker rejects arguments that are not strings, without running ffmpeg
+        with pytest.raises(ffmpeg.FFmpegError, match="invalid job"):
+            ffmpeg.run_job({}, [1], "o.png", timeout=5)
+        assert leftovers(data_dir) == {}
+
+    def test_cancel_a_job_the_worker_already_took(self, data_dir):
+        # nothing to take back: the worker's cleanup deletes it later
+        ffmpeg._cancel(str(data_dir), "taken")
+        assert leftovers(data_dir) == {}
+
 
 class TestResize:
     def test_size(self, worker):
@@ -103,3 +114,25 @@ class TestRealFFmpeg:
     def test_jpeg(self, real_worker):
         report = ffmpeg.jpeg_report(Image.new("RGB", (32, 32), (90, 120, 200)), 2, timeout=30)
         assert report["file_size_bytes"] > 0 and report["psnr_db"] > 30
+
+
+class TestProbeReports:
+    def test_has_audio_with_invalid_json(self, monkeypatch):
+        monkeypatch.setattr(ffmpeg, "run_job", lambda *args, **kwargs: b"not json")
+        with pytest.raises(ffmpeg.FFmpegError, match="Invalid ffprobe JSON"):
+            ffmpeg.has_audio("input")
+
+    @pytest.mark.parametrize("report", [
+        b"not json", b'{"frames": []}', b'{"format": {"format_name": 1}, "frames": []}',
+        b'{"format": {"format_name": "mp4"}, "frames": {}}',
+    ])
+    def test_gop_with_invalid_report(self, monkeypatch, report):
+        monkeypatch.setattr(ffmpeg, "run_job", lambda *args, **kwargs: report)
+        with pytest.raises(ffmpeg.FFmpegError, match="Invalid ffprobe frame report"):
+            ffmpeg.video_gop(b"clip")
+
+    def test_gop_with_invalid_frame_record(self, monkeypatch):
+        report = b'{"format": {"format_name": "mp4"}, "frames": ["I"]}'
+        monkeypatch.setattr(ffmpeg, "run_job", lambda *args, **kwargs: report)
+        with pytest.raises(ffmpeg.FFmpegError, match="Invalid ffprobe frame record"):
+            ffmpeg.video_gop(b"clip")
