@@ -26,6 +26,7 @@ delivered P1 and S2 work and must not be modified.
 | `services/jobs.py` | Queue for long jobs: `create()`, then `start(job, task, *args)` |
 | `ffmpeg/watcher.py` | The worker that executes the jobs. Standard library only |
 | `scripts/` | Experiments run by hand on the host, not part of the API |
+| `scripts/ai_review.py` | AI review of pull requests, run by `../.github/workflows/ai-review.yml` |
 | `tests/` | pytest; `real_worker` runs the real watcher in a thread |
 
 ## How FFmpeg runs

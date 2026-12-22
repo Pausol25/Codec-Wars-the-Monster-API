@@ -1,0 +1,66 @@
+# ai-review.yml - AI code review of every pull request (P2 exercise 7).
+# Claude reviews the diff against P2/AI_CONTEXT.md and posts the review as a comment.
+# The script is P2/scripts/ai_review.py. It only gives an opinion: people decide the merge.
+#
+# Needs the secret ANTHROPIC_API_KEY of the environment "ai-review" (Settings >
+# Environments > ai-review). Without it, or in pull requests from forks (which get no
+# secrets), the review is skipped with a notice instead of failing.
+#
+# This file is at the root of the repository and not in P2/ because GitHub only reads
+# workflows from .github/workflows/ at the root.
+#
+# How the API key is protected. A pull request from a branch of this repository receives
+# secrets, and its own code runs here, so:
+# 1. The review script is taken from the target branch, not from the pull request: a pull
+#    request that changes ai_review.py cannot make it send the key anywhere.
+# 2. That is not enough, because the pull request can also change this file and add a step
+#    that reads the secret. So the key is a secret of the "ai-review" environment, with
+#    required reviewers: no job of any version of this file gets it until a reviewer has
+#    looked at the pull request (workflow included) and approved the run.
+
+name: AI code review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Only what it needs: read the code, and write a comment on the pull request
+permissions:
+  contents: read
+  pull-requests: write
+
+# A new push to the same pull request cancels the review of the previous one
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Protection 2: waits for a reviewer's approval, and only then gets the environment's secret
+    environment: ai-review
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the whole history: the diff needs the base and the head commits
+          persist-credentials: false   # nothing later needs to push
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - run: pip install "anthropic==2.24.0"
+
+      # Protection 1: the script as it is in the target branch, not as the pull request left it
+      - name: Take the review script from the target branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git show "$BASE_SHA:P2/scripts/ai_review.py" > "$RUNNER_TEMP/ai_review.py"
+
+      - name: Review the pull request with Claude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python "$RUNNER_TEMP/ai_review.py"

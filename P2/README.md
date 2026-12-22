@@ -11,6 +11,7 @@ it continues our S2 project, which is in [`../P1/`](../P1/).
 | [4. Encoding ladder](#4-encoding-ladder) | `POST /video/ladder` and its justification |
 | [5. HLS streaming](#5-hls-streaming) | `hls=true` in `POST /video/ladder`, `/player` and [GIF](screenshots/ex5_quality_switching.gif) |
 | [6. Frontend](#6-frontend) | http://127.0.0.1:8080 and [screenshots](#6-frontend) |
+| [7. AI pipeline](#7-ai-pipeline) | [Workflow](../.github/workflows/ai-review.yml) that reviews every pull request |
 
 ## How to run it
 
@@ -18,7 +19,7 @@ With Docker open, from this folder:
 
 ```bash
 docker compose up --build               # web: http://127.0.0.1:8080, API: http://127.0.0.1:8000/docs
-docker compose run --build --rm tests   # 261 tests, 99% coverage
+docker compose run --build --rm tests   # 267 tests, 99% coverage
 ```
 
 On Windows use `127.0.0.1`, because `localhost` gets stuck with big files.
@@ -262,3 +263,36 @@ A web page in the "Codec Wars" arcade style, at **http://127.0.0.1:8080**. It st
 
 Screenshots made with [scripts/frontend_demo.py](scripts/frontend_demo.py), which uses the page in
 Brave like a person: AV1, the ladder, a file that is not a video, and H.265.
+
+---
+
+## 7. AI pipeline
+
+### Automatic review of every pull request
+
+[`.github/workflows/ai-review.yml`](../.github/workflows/ai-review.yml) runs on every pull request
+(when it is opened and on every new push). Claude (`claude-opus-5-5`) reads the diff and the rules of
+[AI_CONTEXT.md](AI_CONTEXT.md), and posts a comment with:
+
+- **Summary** of the change.
+- **Problems**, each with its file and line, how serious it is, and the rule it breaks.
+- **Definition of done**, item by item: ✅, ❌ or ❓.
+- **Verdict:** ready to merge, merge after fixes, or do not merge. It is only advice: we decide.
+
+Details:
+
+- The rules are read from the **base branch**, so a pull request cannot change the rules it is
+  judged by. The pull request is given to the model as data, with the instruction not to follow
+  what is written inside it.
+- The API key is the secret `ANTHROPIC_API_KEY` of the GitHub environment `ai-review`, never in the
+  code. Without it (or in a pull request from a fork, which gets no secrets) the review is skipped
+  with a notice.
+- **Protecting the key.** A pull request from a branch of this repository gets secrets, and its code
+  runs in the workflow. So the review script is taken from the target branch, not from the pull
+  request; and, because a pull request could also change the workflow itself, the key lives in the
+  `ai-review` environment, which waits for a reviewer to approve each run before giving it the key.
+- The workflow is in `.github/` at the root of the repository, not in `P2/`, because GitHub only
+  reads workflows from there. The script is [scripts/ai_review.py](scripts/ai_review.py).
+
+To see what it would send, without calling any API: `python scripts/ai_review.py --dry-run BASE HEAD`
+(from the root of the repository).

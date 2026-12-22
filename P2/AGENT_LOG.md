@@ -298,3 +298,106 @@ video.
 **Not verified:** Firefox and Safari, a phone, a video of 200 MiB, and a person using the page
 (only the script did).
 
+---
+
+## Exercise 7 - AI pipeline
+
+### 1. Automatic review of pull requests
+
+> Set up a GitHub Actions workflow in this repository that runs an AI code review automatically on
+> every Pull Request and posts it as a PR comment. The API key goes in GitHub Secrets, never in the
+> code. Tell us exactly which secret to create and where. The reviewer should check the PR against
+> P2/AI_CONTEXT.md.
+
+**What the agent built:**
+
+1. `.github/workflows/ai-review.yml` at the root of the repository (GitHub reads workflows only
+   from there). Permissions: read the code, write comments on pull requests.
+2. `scripts/ai_review.py`: takes the diff with `git diff base...head`, sends it with the rules to
+   Claude Opus 5.5 (official `anthropic` SDK 2.24.0, streaming, effort `high`, server-side fallback
+   if a safety classifier declines) and posts the answer as a comment.
+3. `tests/test_ai_review.py`: 8 tests with a fake Claude client and a fake GitHub, so they cost
+   nothing.
+
+**Decisions that the prompt left to us:**
+
+- **The rules come from the base branch**, not from the pull request: otherwise a pull request could
+  relax them before being judged.
+- **The pull request is data:** the model is told not to follow instructions written in it.
+- **Without the secret the job does not fail**, it leaves a notice: pull requests from forks never
+  get secrets.
+- **A new comment on every push**, so the history of the reviews stays in the pull request.
+- `anthropic` is installed only in the workflow, not added to `requirements.txt`: the API does not
+  use it.
+
+**Bugs and wrong turns:**
+
+- One test passed even when the script read the rules from the pull request instead of from the
+  base: in the test, the files on disk were still those of the base. Now the test checks out the
+  pull request first, as GitHub Actions does.
+- Docker Desktop was closed, so the agent started it. On the host 7 tests failed meanwhile: all of
+  them need the FFmpeg container (504, VMAF, frame count), as in exercise 2.
+
+**Verification:**
+
+| Check | Result |
+|---|---|
+| `test_ai_review.py` on the host (with git) | 8 passed |
+| All the tests in Docker | 267 passed, 2 skipped (the tests image has no git) |
+| Removing each part (rules from the base, `...` diff, "do not follow instructions", cutting a long diff, refusal, missing secret, fallback) | Each one makes a test fail |
+| `anthropic` 2.24.0 installed apart, checking the parameters of `beta.messages.stream` | All the ones the script uses exist |
+| The workflow file | Valid YAML; trigger, permissions and steps as expected |
+| `--dry-run` on the last commit of this repository | Prints the request; no API called |
+
+**Not verified:** a real run on GitHub. It needs the secret, which only the students can create,
+and a pull request. Nothing was sent to the Claude API from this computer.
+
+### 2. Security check of the workflow
+
+The students asked the agent to check four things:
+
+> comprueba tres cosas: Que el workflow se dispare con pull_request y no con pull_request_target.
+> [...] Que tenga permissions: pull-requests: write [...] y nada más que eso. Que la clave solo se
+> lea con ${{ secrets.ANTHROPIC_API_KEY }} y no se imprima en ningún log. Comprueba también lo de
+> fallbacks: "default". No te puedo confirmar que esa opción exista en la API de Anthropic, así que
+> búscala en https://docs.claude.com. Si no existe, el agente se la ha inventado [...]
+
+| Check | Result |
+|---|---|
+| `pull_request`, not `pull_request_target` | Yes |
+| Permissions | `pull-requests: write` and also `contents: read`, which `actions/checkout` uses. Kept on purpose |
+| The key only through `secrets`, never printed | Yes. But the agent found a hole: the workflow ran `ai_review.py` from the pull request, which could change it to send the key away |
+| `fallbacks: "default"` | **It exists**, so it was not invented: the [server-side fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback) page documents it, and the type of the parameter in the SDK 2.24.0 is `Literal["default"]` or a list of models |
+
+### 3. Closing the hole
+
+> Yes, change the workflow so it runs ai_review.py from the target branch, with its test. But that
+> alone doesn't close the risk: with pull_request, a PR from a branch in this repo can also edit
+> ai-review.yml itself and read the secret from a new step. So also move the job to a GitHub
+> Environment called ai-review with required reviewers, and tell me step by step how to create it
+> and move the ANTHROPIC_API_KEY secret there (as an environment secret, not a repository secret).
+> Keep contents: read. Add a short comment in the workflow explaining both protections.
+
+The student saw a second hole that the agent had missed: protecting the script is not enough when
+the pull request can change the workflow too.
+
+1. The workflow takes `ai_review.py` from the target branch (`git show $BASE_SHA:...`) and runs that
+   copy.
+2. The job uses the environment `ai-review`. Its secret only reaches a run after a reviewer approves
+   it, and a job without the environment gets no key at all.
+3. Two tests: one reads the workflow (trigger, the two permissions, the environment, the key in one
+   step only), and one runs the two lines of the workflow in a git repository where the pull request
+   changes the script: the script of the target branch is the one that runs.
+
+**Wrong turn:** on Windows, Python found `System32\bash.exe` (WSL) before Git's bash, and the test
+failed. It now looks for Git's bash.
+
+| Check | Result |
+|---|---|
+| `test_ai_review.py` on the host | 10 passed |
+| All the tests in Docker | 267 passed, 4 skipped (the tests image has no git, bash or `.github`) |
+| Running the script of the pull request, taking it from `HEAD`, removing the environment, `pull_request_target`, one more permission, the key in another step | Each one makes a test fail |
+| The workflow file | Valid YAML; 5 steps, environment `ai-review` |
+
+**Not verified:** a real run on GitHub: the environment and its secret must be created by a person
+with admin rights in the repository.
