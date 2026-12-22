@@ -55,22 +55,32 @@ def run_job(files, args, output, timeout=None, data_dir=None, *, probe=False,
     else:
         job["timeout"] = timeout
     job_id = uuid.uuid4().hex
+    _publish(data_dir, job_id, files, job)
+    done = _wait(data_dir, job_id, timeout, on_poll)
+    try:
+        return _read_result(done, output, probe)
+    finally:
+        shutil.rmtree(done, ignore_errors=True)
+
+
+def _publish(data_dir, job_id, files, job):
+    # Prepare the job in tmp/, where the watcher does not look, and publish it in one
+    # atomic step, so it is never seen half-written
     tmp = os.path.join(data_dir, "tmp", job_id)
     ready = os.path.join(data_dir, "jobs", job_id)
-    done = os.path.join(data_dir, "done", job_id)
-
-    # 1. Prepare the job in tmp/, where the watcher does not look...
     os.makedirs(tmp)
     for name, content in files.items():
         with open(os.path.join(tmp, name), "wb") as f:
             f.write(content)
     with open(os.path.join(tmp, "job.json"), "w") as f:
         json.dump(job, f)
-    # 2. ...and publish it in one atomic step, so it is never seen half-written
     os.makedirs(os.path.dirname(ready), exist_ok=True)
     os.rename(tmp, ready)
 
-    # 3. Wait until the watcher moves it to done/
+
+def _wait(data_dir, job_id, timeout, on_poll):
+    """Wait until the watcher moves the job to done/, and return that folder."""
+    done = os.path.join(data_dir, "done", job_id)
     deadline = time.monotonic() + timeout
     while not os.path.isdir(done):
         if time.monotonic() > deadline:
@@ -79,26 +89,30 @@ def run_job(files, args, output, timeout=None, data_dir=None, *, probe=False,
         if on_poll:
             on_poll()
         time.sleep(POLL_SECONDS)
+    return done
 
-    # 4. Read the result and clean up
+
+def _read_result(done, output, probe):
     try:
         with open(os.path.join(done, "result.json")) as f:
             result = json.load(f)
-        if result.get("error"):
-            raise FFmpegError(result["error"])
-        if result.get("returncode") != 0:
-            if probe:
-                raise InvalidVideo("Cannot read video file")
-            last_line = (result.get("stderr") or "").strip().splitlines()[-1:] or ["unknown error"]
-            raise FFmpegError(f"ffmpeg failed: {last_line[0]}")
+        _check(result, probe)
         if output is None:
             return result["seconds"]
         with open(os.path.join(done, output), "rb") as f:
             return f.read()
     except OSError as error:
         raise FFmpegError(f"ffmpeg produced no output: {error}") from error
-    finally:
-        shutil.rmtree(done, ignore_errors=True)
+
+
+def _check(result, probe):
+    if result.get("error"):
+        raise FFmpegError(result["error"])
+    if result.get("returncode") != 0:
+        if probe:
+            raise InvalidVideo("Cannot read video file")
+        last_line = (result.get("stderr") or "").strip().splitlines()[-1:] or ["unknown error"]
+        raise FFmpegError(f"ffmpeg failed: {last_line[0]}")
 
 
 def _cancel(data_dir, job_id):
