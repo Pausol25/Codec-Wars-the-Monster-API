@@ -77,6 +77,17 @@ def test_a_smaller_and_shorter_rendition_is_scaled(vmaf_worker, tmp_path):
     assert result["vmaf"] > 80  # scaled back to 720p it still looks like the original
 
 
+def test_both_videos_are_compared_at_the_frame_rate_of_the_reference(vmaf_worker, tmp_path):
+    reference = make_clip(tmp_path / "24.mp4", source="testsrc2", size="320x180", rate=24)
+    faster = make_clip(tmp_path / "30.mp4", source="testsrc2", size="320x180", rate=30)
+    result = compare(reference, faster)
+    assert result["frames"] == 24
+    assert (result["reference"]["fps"], result["distorted"]["fps"]) == (24.0, 30.0)
+    # Not 99: each 24 fps frame gets the nearest 30 fps one, up to 1/60 s away. Paired one to
+    # one, without fps=, the score was 73.83 (and 30 frames)
+    assert result["vmaf"] > 80
+
+
 def test_seconds_compares_only_the_start(vmaf_worker, tmp_path):
     data = make_clip(tmp_path / "clip.mp4", rate=24, seconds=2)
     assert compare(data, data, seconds=1)["frames"] == 24
