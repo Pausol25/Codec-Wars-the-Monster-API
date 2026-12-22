@@ -1,0 +1,272 @@
+# Exercise 8 - metrics BEFORE refactoring
+# branch P2, commit 25b56ef, 2026-12-22T10:17Z
+# run from P2/
+
+===== $ cloc app services   (cloc 2.12)
+github.com/AlDanial/cloc v 2.12  T=0.07 s (318.1 files/s, 33881.6 lines/s)
+-------------------------------------------------------------------------------
+Language                     files          blank        comment           code
+-------------------------------------------------------------------------------
+Python                          20            428            287           1359
+HTML                             1             10              5            148
+-------------------------------------------------------------------------------
+SUM:                            21            438            292           1507
+-------------------------------------------------------------------------------
+
+===== $ docker compose run --rm tests   (python -m pytest -q --cov=app --cov=services --cov-report=term-missing, with ffmpeg worker, RUN_FFMPEG_INTEGRATION=1)
+......ssss.............................................................. [ 26%]
+........................................................................ [ 53%]
+........................................................................ [ 79%]
+.......................................................                  [100%]
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name                     Stmts   Miss  Cover   Missing
+------------------------------------------------------
+app/__init__.py              0      0   100%
+app/main.py                199      0   100%
+app/schemas.py              77      0   100%
+services/__init__.py         0      0   100%
+services/battle.py          38      0   100%
+services/chroma.py          24      0   100%
+services/codec_wars.py      49      2    96%   19-20
+services/color.py           11      0   100%
+services/dct.py             43      0   100%
+services/dwt.py             14      0   100%
+services/ffmpeg.py         206      9    96%   88, 110-111, 220-221, 398-400, 409
+services/images.py          22      0   100%
+services/jobs.py            66      0   100%
+services/ladder.py          54      0   100%
+services/metrics.py         14      2    86%   20, 22
+services/mini_jpeg.py       58      0   100%
+services/rle.py             19      0   100%
+services/streaming.py       20      0   100%
+services/transcode.py       84      0   100%
+services/zigzag.py          33      0   100%
+------------------------------------------------------
+TOTAL                     1031     13    99%
+267 passed, 4 skipped in 81.06s (0:01:21)
+
+===== $ radon cc -s -a app services   (radon 6.0.1)
+app\main.py
+    F 392:0 job_status - A (5)
+    F 447:0 stream_file - A (5)
+    F 216:0 call_video_job - A (4)
+    F 315:0 save_upload - A (4)
+    F 416:0 job_file - A (4)
+    F 57:0 read_upload - A (3)
+    F 83:0 call_ffmpeg - A (3)
+    F 328:0 start_transcode - A (3)
+    F 78:0 no_infinity - A (2)
+    F 199:0 compare_codecs - A (2)
+    F 344:0 find_job - A (2)
+    F 378:0 video_ladder - A (2)
+    F 30:0 lifespan - A (1)
+    F 74:0 png_response - A (1)
+    F 97:0 health - A (1)
+    F 108:0 rgb_to_yuv - A (1)
+    F 117:0 resize_image - A (1)
+    F 130:0 chroma_subsampling - A (1)
+    F 144:0 jpeg_encode - A (1)
+    F 169:0 ffmpeg_resize - A (1)
+    F 183:0 ffmpeg_jpeg - A (1)
+    F 229:0 video_info - A (1)
+    F 238:0 video_resize - A (1)
+    F 253:0 video_chroma - A (1)
+    F 267:0 video_multitrack - A (1)
+    F 275:0 video_tracks - A (1)
+    F 284:0 video_motion_vectors - A (1)
+    F 295:0 video_yuv_histogram - A (1)
+    F 303:0 video_gop - A (1)
+    F 353:0 video_convert - A (1)
+    F 365:0 video_codec_wars - A (1)
+    F 404:0 has_stream - A (1)
+    F 410:0 job_result - A (1)
+    F 433:0 player - A (1)
+app\schemas.py
+    C 11:0 RGB - A (1)
+    C 17:0 YUV - A (1)
+    C 23:0 ChromaMode - A (1)
+    C 30:0 JPEGResult - A (1)
+    C 41:0 FFmpegJPEGResult - A (1)
+    C 50:0 BattleCodecResult - A (1)
+    C 56:0 BattleResult - A (1)
+    C 62:0 VideoInfo - A (1)
+    C 73:0 Track - A (1)
+    C 79:0 VideoTracks - A (1)
+    C 87:0 JobStatus - A (1)
+    C 99:0 GOPFrame - A (1)
+    C 105:0 VideoGOP - A (1)
+services\battle.py
+    F 11:0 compress_to_target - B (6)
+    F 53:0 evaluate - A (3)
+    F 83:0 battle - A (1)
+services\chroma.py
+    C 11:0 ChromaSubsampler - A (2)
+    M 34:4 ChromaSubsampler.apply - A (2)
+    M 19:4 ChromaSubsampler.__init__ - A (1)
+    M 22:4 ChromaSubsampler._subsample_plane - A (1)
+services\codec_wars.py
+    F 57:0 benchmark - B (9)
+    F 15:0 cpu_name - A (5)
+    F 29:0 vmaf - A (2)
+    F 23:0 ffmpeg_version - A (1)
+services\color.py
+    C 4:0 ColorTranslator - A (2)
+    M 5:4 ColorTranslator.rgb_to_yuv - A (1)
+    M 12:4 ColorTranslator.yuv_to_rgb - A (1)
+services\dct.py
+    M 27:4 EncoderDecoder.quantization_table - A (4)
+    C 7:0 EncoderDecoder - A (2)
+    M 62:4 EncoderDecoder.encode - A (2)
+    M 80:4 EncoderDecoder.decode - A (2)
+    M 21:4 EncoderDecoder.dct - A (1)
+    M 24:4 EncoderDecoder.idct - A (1)
+    M 45:4 EncoderDecoder.quantize - A (1)
+    M 54:4 EncoderDecoder.dequantize - A (1)
+services\dwt.py
+    C 11:0 DWT - A (3)
+    M 22:4 DWT.decode - A (3)
+    M 18:4 DWT.encode - A (2)
+    M 12:4 DWT.subbands - A (1)
+services\ffmpeg.py
+    F 39:0 run_job - C (14)
+    F 386:0 video_gop - C (13)
+    F 303:0 multitrack_video - B (10)
+    F 177:0 video_info - B (7)
+    F 254:0 _probe_streams - B (6)
+    F 282:0 video_tracks - B (6)
+    F 275:0 _first_video_stream - A (4)
+    F 224:0 resize_video - A (3)
+    F 104:0 _cancel - A (2)
+    F 126:0 jpeg_args - A (2)
+    F 140:0 jpeg_report - A (2)
+    F 214:0 has_audio - A (2)
+    F 339:0 motion_vectors - A (2)
+    F 361:0 yuv_histogram - A (2)
+    F 31:0 _data_dir - A (1)
+    F 35:0 _default_timeout - A (1)
+    F 121:0 resize_args - A (1)
+    F 133:0 resize - A (1)
+    F 163:0 jpeg2000_args - A (1)
+    F 239:0 convert_chroma - A (1)
+    C 23:0 FFmpegError - A (1)
+    C 27:0 FFmpegTimeout - A (1)
+    C 173:0 InvalidVideo - A (1)
+services\images.py
+    F 22:0 to_png - A (3)
+    F 12:0 open_image - A (2)
+    F 31:0 to_rgb - A (1)
+    F 39:0 resize - A (1)
+services\jobs.py
+    M 92:4 JobQueue._forget_old - A (4)
+    C 39:0 JobQueue - A (2)
+    M 62:4 JobQueue.start - A (2)
+    M 75:4 JobQueue._loop - A (2)
+    M 80:4 JobQueue._run - A (2)
+    F 31:0 base_folder - A (1)
+    F 35:0 clean - A (1)
+    C 20:0 Job - A (1)
+    M 46:4 JobQueue.__init__ - A (1)
+    M 52:4 JobQueue.create - A (1)
+    M 59:4 JobQueue.discard - A (1)
+    M 72:4 JobQueue.get - A (1)
+services\ladder.py
+    M 82:4 Ladder.generate - B (7)
+    F 44:0 choose_rungs - B (6)
+    C 65:0 Ladder - A (4)
+    F 52:0 scale_filter - A (2)
+    F 39:0 limited_by_long_side - A (1)
+    F 118:0 ladder_report - A (1)
+    F 125:0 save_report - A (1)
+    F 131:0 create_ladder - A (1)
+    C 22:0 Rung - A (1)
+    M 66:4 Ladder.__init__ - A (1)
+    M 70:4 Ladder.stream_args - A (1)
+services\metrics.py
+    F 16:0 ssim_value - A (3)
+    F 6:0 psnr_value - A (2)
+services\mini_jpeg.py
+    M 37:4 MiniJPEG.encode_image - A (3)
+    M 59:4 MiniJPEG.decode_image - A (3)
+    C 13:0 MiniJPEG - A (2)
+    M 79:4 MiniJPEG.evaluate - A (2)
+    M 14:4 MiniJPEG.__init__ - A (1)
+    M 19:4 MiniJPEG.load_image - A (1)
+    M 22:4 MiniJPEG.to_grayscale - A (1)
+    M 33:4 MiniJPEG._padded_size - A (1)
+services\rle.py
+    C 5:0 RLE - A (5)
+    M 6:4 RLE.rle - A (4)
+    M 25:4 RLE.inverse_rle - A (3)
+services\streaming.py
+    F 19:0 package_hls - A (4)
+    F 45:0 create_hls_ladder - A (2)
+services\transcode.py
+    F 105:0 encoded_seconds - B (6)
+    F 133:0 encode - B (6)
+    F 166:0 convert - A (2)
+    C 20:0 VideoEncoder - A (2)
+    F 100:0 shared_path - A (1)
+    F 119:0 run_with_progress - A (1)
+    M 33:4 VideoEncoder.output_name - A (1)
+    M 36:4 VideoEncoder.video_args - A (1)
+    M 41:4 VideoEncoder.audio_args - A (1)
+    C 46:0 WebMEncoder - A (1)
+    C 59:0 VP8 - A (1)
+    C 65:0 VP9 - A (1)
+    C 73:0 H265 - A (1)
+    C 81:0 AV1 - A (1)
+    C 88:0 H264 - A (1)
+services\zigzag.py
+    M 6:4 ZigZag._zigzag_order - B (7)
+    C 5:0 ZigZag - A (5)
+    M 40:4 ZigZag.inverse_zigzag - A (3)
+    M 34:4 ZigZag.zigzag - A (2)
+
+157 blocks (classes, functions, methods) analyzed.
+Average complexity: A (2.2356687898089174)
+
+===== $ radon mi app services
+app\main.py - A
+app\schemas.py - A
+app\__init__.py - A
+services\battle.py - A
+services\chroma.py - A
+services\codec_wars.py - A
+services\color.py - A
+services\dct.py - A
+services\dwt.py - A
+services\ffmpeg.py - A
+services\images.py - A
+services\jobs.py - A
+services\ladder.py - A
+services\metrics.py - A
+services\mini_jpeg.py - A
+services\rle.py - A
+services\streaming.py - A
+services\transcode.py - A
+services\zigzag.py - A
+services\__init__.py - A
+
+===== $ radon mi -s app services   (same, with the numeric index)
+app\main.py - A (50.44)
+app\schemas.py - A (52.18)
+app\__init__.py - A (100.00)
+services\battle.py - A (62.48)
+services\chroma.py - A (83.57)
+services\codec_wars.py - A (63.31)
+services\color.py - A (75.92)
+services\dct.py - A (67.72)
+services\dwt.py - A (91.43)
+services\ffmpeg.py - A (38.10)
+services\images.py - A (87.54)
+services\jobs.py - A (68.96)
+services\ladder.py - A (67.42)
+services\metrics.py - A (80.97)
+services\mini_jpeg.py - A (63.72)
+services\rle.py - A (83.31)
+services\streaming.py - A (88.35)
+services\transcode.py - A (67.05)
+services\zigzag.py - A (70.27)
+services\__init__.py - A (100.00)
