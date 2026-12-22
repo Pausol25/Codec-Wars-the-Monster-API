@@ -325,22 +325,8 @@ def multitrack_video(data):
     streams, _ = _probe_streams(
         data, "stream=index,codec_type,duration,bit_rate:stream_disposition=attached_pic"
     )
-    video = _first_video_stream(streams)
-    audio = next((s for s in streams if s["codec_type"] == "audio"), None)
-    if not video or not audio:
-        raise InvalidVideo("Both video and audio are required")
-    try:
-        duration = Fraction(video["duration"])
-        bitrate = int(audio["bit_rate"])
-    except (KeyError, ValueError, TypeError, ZeroDivisionError) as error:
-        raise InvalidVideo("Video duration and audio bitrate must be known") from error
-    if duration < 20:
-        raise InvalidVideo("Video must be at least 20 seconds long")
-
-    # MPEG-1 Layer III rates at 48 kHz. Leave room for MP3 frame padding.
-    rate = next((k for k in (96, 80, 64, 56, 48, 40, 32) if k * 1010 < bitrate), None)
-    if rate is None:
-        raise InvalidVideo("Audio bitrate too low for a lower-rate stereo MP3")
+    video, audio, bitrate = _multitrack_sources(streams)
+    rate = _mp3_rate(bitrate)
 
     audio_map = f"0:{audio['index']}"
     args = [
@@ -355,6 +341,31 @@ def multitrack_video(data):
         "-ar:a", "48000", "multitrack.mp4",
     ]
     return run_job({"input": data}, args, "multitrack.mp4")
+
+
+def _multitrack_sources(streams):
+    """The video and audio streams to use, and the audio bitrate in b/s."""
+    video = _first_video_stream(streams)
+    audio = next((s for s in streams if s["codec_type"] == "audio"), None)
+    if not video or not audio:
+        raise InvalidVideo("Both video and audio are required")
+    try:
+        duration = Fraction(video["duration"])
+        bitrate = int(audio["bit_rate"])
+    except (KeyError, ValueError, TypeError, ZeroDivisionError) as error:
+        raise InvalidVideo("Video duration and audio bitrate must be known") from error
+    if duration < 20:
+        raise InvalidVideo("Video must be at least 20 seconds long")
+    return video, audio, bitrate
+
+
+def _mp3_rate(bitrate):
+    """The highest MP3 rate below the original audio bitrate, in kb/s."""
+    # MPEG-1 Layer III rates at 48 kHz. Leave room for MP3 frame padding.
+    rate = next((k for k in (96, 80, 64, 56, 48, 40, 32) if k * 1010 < bitrate), None)
+    if rate is None:
+        raise InvalidVideo("Audio bitrate too low for a lower-rate stereo MP3")
+    return rate
 
 
 def motion_vectors(data):
