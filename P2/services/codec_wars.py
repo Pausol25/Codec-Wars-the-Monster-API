@@ -61,35 +61,9 @@ def benchmark(job, bitrate_kbps, seconds, runs, info):
     if info["duration"]:
         seconds = min(seconds, float(info["duration"]))
     encoders = transcode.ENCODERS.values()
-    times = {encoder.codec: [] for encoder in encoders}
-
-    # Whole rounds, and not one codec after the other: if the computer slows down
-    # for a while, it affects all of them. No audio, so the size is only video.
-    for run in range(1, runs + 1):
-        for encoder in encoders:
-            times[encoder.codec].append(transcode.encode(
-                job, encoder, bitrate_kbps, seconds, limit=seconds, audio=False,
-                label=f"run {run}/{runs}, {encoder.codec}: "))
-
-    results = []
-    for encoder in encoders:
-        codec_times = times[encoder.codec]
-        size = os.path.getsize(os.path.join(job.folder, encoder.output_name))
-        quality = vmaf(job, encoder, info, seconds, f"{encoder.codec}: ")
-        results.append({
-            "codec": encoder.codec,
-            "encoder": encoder.encoder,
-            "preset": " ".join(encoder.speed),
-            "passes": encoder.passes,
-            "mean_seconds": round(mean(codec_times), 2),
-            "stdev_seconds": round(stdev(codec_times), 2) if runs > 1 else None,
-            "size_bytes": size,
-            "real_kbps": round(size * 8 / seconds / 1000),
-            "vmaf_mean": quality["mean"],
-            "vmaf_min": quality["min"],
-            "frames": quality["frames"],
-            "all_seconds": codec_times,
-        })
+    times = encode_rounds(job, encoders, bitrate_kbps, seconds, runs)
+    results = [codec_result(job, encoder, times[encoder.codec], info, seconds)
+               for encoder in encoders]
 
     report = {
         "settings": {
@@ -105,3 +79,36 @@ def benchmark(job, bitrate_kbps, seconds, runs, info):
     with open(os.path.join(job.folder, RESULT_NAME), "w") as f:
         json.dump(report, f, indent=2)
     return RESULT_NAME
+
+
+def encode_rounds(job, encoders, bitrate_kbps, seconds, runs):
+    """Encode `runs` times with every encoder: {codec: [seconds of each run]}."""
+    times = {encoder.codec: [] for encoder in encoders}
+    # Whole rounds, and not one codec after the other: if the computer slows down
+    # for a while, it affects all of them. No audio, so the size is only video.
+    for run in range(1, runs + 1):
+        for encoder in encoders:
+            times[encoder.codec].append(transcode.encode(
+                job, encoder, bitrate_kbps, seconds, limit=seconds, audio=False,
+                label=f"run {run}/{runs}, {encoder.codec}: "))
+    return times
+
+
+def codec_result(job, encoder, codec_times, info, seconds):
+    """Time, size and VMAF of the last file that `encoder` wrote."""
+    size = os.path.getsize(os.path.join(job.folder, encoder.output_name))
+    quality = vmaf(job, encoder, info, seconds, f"{encoder.codec}: ")
+    return {
+        "codec": encoder.codec,
+        "encoder": encoder.encoder,
+        "preset": " ".join(encoder.speed),
+        "passes": encoder.passes,
+        "mean_seconds": round(mean(codec_times), 2),
+        "stdev_seconds": round(stdev(codec_times), 2) if len(codec_times) > 1 else None,
+        "size_bytes": size,
+        "real_kbps": round(size * 8 / seconds / 1000),
+        "vmaf_mean": quality["mean"],
+        "vmaf_min": quality["min"],
+        "frames": quality["frames"],
+        "all_seconds": codec_times,
+    }
