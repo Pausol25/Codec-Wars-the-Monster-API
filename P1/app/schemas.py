@@ -56,3 +56,40 @@ class BattleResult(BaseModel):
     target_size_bytes: int
     jpeg: BattleCodecResult
     jpeg2000: BattleCodecResult
+
+
+class VideoInfo(BaseModel):
+    codec: str | None
+    profile: str | None
+    width: int | None
+    height: int | None
+    pixel_format: str | None
+    bitrate: int | None = Field(description="Video stream bitrate in bits per second")
+    duration: float | None = Field(description="Duration in seconds")
+    fps: float | None
+
+
+class Track(BaseModel):
+    index: int
+    type: str
+    codec: str | None
+
+
+class VideoTracks(BaseModel):
+    total_tracks: int
+    video_tracks: int
+    audio_tracks: int
+    subtitle_tracks: int
+    tracks: list[Track]
+
+
+class GOPFrame(BaseModel):
+    index: int = Field(description="Zero-based position in presentation order")
+    type: str
+    size_bytes: int = Field(description="Encoded packet size reported by ffprobe")
+
+
+class VideoGOP(BaseModel):
+    total_frames: int
+    counts: dict[str, int]
+    frames: list[GOPFrame]

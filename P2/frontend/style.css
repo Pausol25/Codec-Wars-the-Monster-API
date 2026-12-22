@@ -1,0 +1,224 @@
+/* style.css - "Codec Wars" arcade look: dark screen, neon colours, pixel titles. */
+
+:root {
+  --screen: #0d0b1e;
+  --panel: #17142f;
+  --line: #3a3470;
+  --text: #ecebff;
+  --muted: #a9a6d6;
+  --cyan: #3ee6ff;
+  --pink: #ff4fd8;
+  --yellow: #ffe14f;
+  --red: #ff5c5c;
+  --pixel: "Press Start 2P", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+/* The rules below give display to some elements: hidden must still hide them */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 50% 0%, #2a1f5c 0%, transparent 60%),
+    var(--screen);
+  color: var(--text);
+  font: 16px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+/* Scan lines of an old screen, over everything but without catching clicks */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.12) 2px 4px);
+}
+
+header { text-align: center; padding: 28px 16px 8px; }
+
+h1 {
+  margin: 0;
+  font: 40px/1.2 var(--pixel);
+  color: var(--cyan);
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(62, 230, 255, 0.7), 4px 4px 0 #1b5e8a;
+}
+h1 span { color: var(--pink); text-shadow: 0 0 12px rgba(255, 79, 216, 0.7), 4px 4px 0 #7a1f6b; }
+
+.subtitle {
+  margin: 10px 0 0;
+  font: 12px var(--pixel);
+  color: var(--yellow);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+
+.screen {
+  background: var(--panel);
+  border: 3px solid var(--line);
+  border-radius: 8px;
+  padding: 20px 24px 24px;
+  box-shadow: 0 0 0 3px #000, 0 0 30px rgba(62, 230, 255, 0.15);
+}
+
+h2 {
+  font: 16px/1.4 var(--pixel);
+  text-transform: uppercase;
+  color: var(--yellow);
+  margin: 8px 0 14px;
+}
+.step {
+  display: inline-block;
+  background: var(--pink);
+  color: #000;
+  padding: 4px 8px;
+  margin-right: 8px;
+}
+
+.hint { color: var(--muted); font-size: 14px; margin: -6px 0 12px; }
+
+/* Drop zone: the real file input covers it, so clicking and dropping both work */
+.drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px;
+  border: 3px dashed var(--cyan);
+  border-radius: 8px;
+  color: var(--cyan);
+  text-align: center;
+  margin-bottom: 24px;
+}
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop:focus-within { outline: 3px solid var(--yellow); outline-offset: 3px; }
+.drop.ready { border-style: solid; background: rgba(62, 230, 255, 0.08); }
+.drop small { color: var(--muted); }
+
+.fighters {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.fighter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 6px;
+  background: #0f0d24;
+  border: 3px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: center;
+}
+.fighter input { position: absolute; opacity: 0; }
+.fighter .name { font: 14px/1.6 var(--pixel); color: var(--text); }
+.fighter .container { font-size: 13px; color: var(--cyan); }
+.fighter .stat { font-size: 13px; color: var(--muted); }
+.fighter:hover { border-color: var(--cyan); }
+.fighter:focus-within { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.fighter:has(input:checked) {
+  border-color: var(--pink);
+  background: #2a1240;
+  box-shadow: 0 0 16px rgba(255, 79, 216, 0.5);
+}
+.fighter:has(input:checked) .name { color: var(--pink); }
+.fighter:has(input:checked)::before {
+  content: "P1";
+  position: absolute;
+  top: -12px;
+  font: 10px var(--pixel);
+  background: var(--pink);
+  color: #000;
+  padding: 3px 5px;
+}
+.fighter.boss .name { color: var(--yellow); }
+
+.bitrate { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.bitrate label { font: 12px var(--pixel); text-transform: uppercase; color: var(--yellow); }
+.bitrate input { flex: 1; accent-color: var(--pink); }
+.bitrate output { min-width: 90px; text-align: right; color: var(--cyan); }
+
+.start {
+  display: block;
+  margin: 8px auto 0;
+  padding: 16px 28px;
+  font: 16px var(--pixel);
+  text-transform: uppercase;
+  color: #000;
+  background: var(--yellow);
+  border: 0;
+  border-radius: 4px;
+  box-shadow: 0 6px 0 #a88f12;
+  cursor: pointer;
+  animation: blink 1.2s steps(2, start) infinite;
+}
+.start:hover, .start:focus-visible { animation: none; background: #fff07a; }
+.start:focus-visible { outline: 3px solid var(--cyan); outline-offset: 4px; }
+.start:active { transform: translateY(4px); box-shadow: 0 2px 0 #a88f12; }
+
+@keyframes blink { to { opacity: 0.55; } }
+
+.error { color: var(--red); min-height: 1em; margin: 12px 0 0; text-align: center; }
+
+/* The progress bar is an energy bar made of blocks */
+.phase { font: 13px/1.6 var(--pixel); color: var(--cyan); text-transform: uppercase; }
+.energy {
+  height: 34px;
+  padding: 4px;
+  border: 3px solid var(--text);
+  background: #000;
+}
+#bar-fill {
+  height: 100%;
+  width: 0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 18px, #000 18px 22px),
+    linear-gradient(90deg, var(--red), var(--yellow) 50%, #4dff88);
+  background-size: auto, 952px 100%;
+  transition: width 0.4s;
+}
+.numbers {
+  display: flex;
+  justify-content: space-between;
+  font: 14px var(--pixel);
+  color: var(--yellow);
+}
+
+#result-title {
+  font-size: 28px;
+  color: #4dff88;
+  text-align: center;
+  text-shadow: 0 0 12px rgba(77, 255, 136, 0.6);
+}
+.lost #result-title { color: var(--red); text-shadow: 0 0 12px rgba(255, 92, 92, 0.6); }
+#result-summary { text-align: center; }
+
+video { display: block; width: 100%; max-height: 520px; background: #000; border: 3px solid var(--line); }
+iframe { display: block; width: 100%; height: 420px; border: 3px solid var(--line); background: #0f0d24; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+th { font: 11px var(--pixel); color: var(--yellow); text-transform: uppercase; }
+a { color: var(--cyan); }
+.links { text-align: center; }
+
+@media (max-width: 760px) {
+  h1 { font-size: 26px; }
+  .fighters { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start { animation: none; }
+  #bar-fill { transition: none; }
+}

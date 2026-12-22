@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- index.html - frontend of the Monster API (P2 exercise 6). nginx serves it and sends
+     /api/... to the API. The logic is in app.js and the look in style.css. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codec Wars - Monster API</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Codec <span>Wars</span></h1>
+  <p class="subtitle">Monster API arcade</p>
+</header>
+
+<main>
+  <!-- 1. Choose the video and the fighter -->
+  <form id="setup" class="screen">
+    <h2><span class="step">1</span> Insert video</h2>
+    <label id="drop" class="drop">
+      <input id="file" type="file" accept="video/*" required>
+      <span id="file-name">Drop a video here or click to choose one</span>
+      <small>Up to 200 MiB</small>
+    </label>
+
+    <h2><span class="step">2</span> Choose your fighter</h2>
+    <p class="hint">Results of our Codec Wars (exercise 3): 20 s of Big Buck Bunny at 1000 kb/s.</p>
+    <div class="fighters" role="radiogroup" aria-label="Codec">
+      <label class="fighter">
+        <input type="radio" name="mode" value="vp8" checked>
+        <span class="name">VP8</span>
+        <span class="container">WebM</span>
+        <span class="stat">VMAF 72.0</span>
+        <span class="stat">29.9 s</span>
+      </label>
+      <label class="fighter">
+        <input type="radio" name="mode" value="vp9">
+        <span class="name">VP9</span>
+        <span class="container">WebM</span>
+        <span class="stat">VMAF 89.6</span>
+        <span class="stat">62.2 s</span>
+      </label>
+      <label class="fighter">
+        <input type="radio" name="mode" value="h265">
+        <span class="name">H.265</span>
+        <span class="container">MP4</span>
+        <span class="stat">VMAF 89.4</span>
+        <span class="stat">16.8 s</span>
+      </label>
+      <label class="fighter">
+        <input type="radio" name="mode" value="av1">
+        <span class="name">AV1</span>
+        <span class="container">MP4</span>
+        <span class="stat">VMAF 91.5</span>
+        <span class="stat">10.9 s</span>
+      </label>
+      <label class="fighter boss">
+        <input type="radio" name="mode" value="ladder">
+        <span class="name">Ladder</span>
+        <span class="container">H.264 · HLS</span>
+        <span class="stat">1080p to 360p</span>
+        <span class="stat">All at once</span>
+      </label>
+    </div>
+
+    <div id="bitrate-box" class="bitrate">
+      <label for="bitrate">Bitrate</label>
+      <input id="bitrate" type="range" min="200" max="8000" step="100" value="2000">
+      <output id="bitrate-value" for="bitrate">2000 kb/s</output>
+    </div>
+    <p id="ladder-info" class="hint" hidden>
+      The ladder encodes every size that is not bigger than the video, and cuts them into
+      HLS segments of 2 s. The player changes between them with the network.
+    </p>
+
+    <button id="start" class="start">Press start</button>
+    <p id="setup-error" class="error" role="alert"></p>
+  </form>
+
+  <!-- 2. The job running -->
+  <section id="fight" class="screen" hidden>
+    <h2><span class="step">3</span> <span id="fight-title">Fight!</span></h2>
+    <p id="phase" class="phase">Uploading</p>
+    <div class="energy" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+         aria-labelledby="phase" id="bar"><div id="bar-fill"></div></div>
+    <p class="numbers"><span id="percent">0%</span><span id="clock">0:00</span></p>
+  </section>
+
+  <!-- 3. The result -->
+  <section id="result" class="screen" hidden>
+    <h2 id="result-title">You win!</h2>
+    <p id="result-summary"></p>
+    <video id="video" controls playsinline hidden></video>
+    <p id="play-error" class="error" role="alert"></p>
+    <iframe id="player" title="HLS player" hidden></iframe>
+    <table id="renditions" hidden>
+      <thead><tr><th>Rendition</th><th>Size</th><th>Bitrate</th><th>File</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="links"><a id="download" href="#" download>Download</a></p>
+    <button id="again" class="start" type="button">Play again</button>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

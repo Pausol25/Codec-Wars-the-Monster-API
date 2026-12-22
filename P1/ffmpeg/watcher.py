@@ -50,10 +50,17 @@ def process_job(job_id, data_dir=DATA_DIR):
     result = {"returncode": None, "stderr": "", "error": None}
     try:
         with open(os.path.join(work, "job.json")) as f:
-            args = json.load(f)["args"]
+            job = json.load(f)
+            args = job["args"]
         if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
             raise ValueError("job.json 'args' must be a list of strings")
-        process = run_ffmpeg(args, cwd=work)
+        if job.get("probe"):
+            process = subprocess.run(
+                ["ffprobe", *args], cwd=work, capture_output=True,
+                text=True, timeout=JOB_TIMEOUT,
+            )
+        else:
+            process = run_ffmpeg(args, cwd=work)
         result["returncode"] = process.returncode
         result["stderr"] = process.stderr[-2000:]  # the end is where ffmpeg explains errors
     except subprocess.TimeoutExpired:
