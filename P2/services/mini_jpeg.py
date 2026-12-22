@@ -16,9 +16,6 @@ class MiniJPEG:
         self.zigzag = ZigZag()
         self.rle = RLE()
 
-    def load_image(self, image_path):
-        return self.to_grayscale(Image.open(image_path))
-
     def to_grayscale(self, image):
         # Pillow image -> 2D uint8 array. Transparent pixels become white.
         image = image.convert("RGBA")

@@ -21,17 +21,13 @@ class TestMiniJpegInit:
         assert isinstance(jpeg.rle, RLE)
 
 
-class TestLoadImage:
-    def test_returns_2d_uint8(self, jpeg, tmp_path):
-        path = tmp_path / "rgb.png"
-        Image.new("RGB", (16, 8), (255, 0, 0)).save(path)
-        img = jpeg.load_image(str(path))
+class TestToGrayscaleArray:
+    def test_returns_2d_uint8(self, jpeg):
+        img = jpeg.to_grayscale(Image.new("RGB", (16, 8), (255, 0, 0)))
         assert img.shape == (8, 16) and img.dtype == np.uint8
 
-    def test_transparent_pixels_become_white(self, jpeg, tmp_path):
-        path = tmp_path / "alpha.png"
-        Image.new("RGBA", (8, 8), (0, 0, 0, 0)).save(path)
-        assert np.all(jpeg.load_image(str(path)) == 255)
+    def test_transparent_pixels_become_white(self, jpeg):
+        assert np.all(jpeg.to_grayscale(Image.new("RGBA", (8, 8), (0, 0, 0, 0))) == 255)
 
 
 class TestEncodeImage:
