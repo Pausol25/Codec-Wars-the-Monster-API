@@ -54,16 +54,16 @@ PNG_RESPONSE = {200: {"content": {"image/png": {}}, "description": "The processe
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MiB
 
 
-def read_upload(file: UploadFile) -> Image.Image:
+def read_limited(file: UploadFile, kind: str) -> bytes:
     # Read at most 20 MiB + 1 byte to detect oversized uploads.
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
-
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail="Image file is too large (maximum 20 MiB)",
-        )
+        raise HTTPException(413, f"{kind} file is too large (maximum 20 MiB)")
+    return data
 
+
+def read_upload(file: UploadFile) -> Image.Image:
+    data = read_limited(file, "Image")
     try:
         return images.open_image(data)
     except ValueError as error:
@@ -226,9 +226,7 @@ def mp4_response(mp4: bytes, filename: str) -> Response:
 
 
 def call_video_job(file: UploadFile, job, *args):
-    data = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "Video file is too large (maximum 20 MiB)")
+    data = read_limited(file, "Video")
     if not data:
         raise HTTPException(400, "Empty video file")
     try:

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import main
 from app.main import app
 
 client = TestClient(app)
@@ -76,7 +77,13 @@ class TestResize:
         )
 
         assert response.status_code == 413
-        assert "too large" in response.json()["detail"]
+        assert response.json()["detail"] == "Image file is too large (maximum 20 MiB)"
+
+    def test_too_large_video_is_413(self, monkeypatch):
+        monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
+        response = client.post("/video/info", files={"file": ("clip.mp4", b"12345")})
+        assert response.status_code == 413
+        assert response.json()["detail"] == "Video file is too large (maximum 20 MiB)"
 
 
     def test_not_an_image_is_400(self):
