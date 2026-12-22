@@ -188,6 +188,12 @@ class InvalidVideo(ValueError):
     """The uploaded file cannot be read as video."""
 
 
+def _is_still_image(format_name):
+    # ffprobe opens a PNG or JPEG too: image2 is a picture file, *_pipe a picture read
+    # as a stream. Neither is a video for the video endpoints.
+    return format_name.startswith("image2") or format_name.endswith("_pipe")
+
+
 def video_info(data, path="input"):
     """Describe a video: `data`, or a file that is already at `path` if data is None."""
     args = [
@@ -205,7 +211,7 @@ def video_info(data, path="input"):
 
     container = report.get("format", {})
     name = container.get("format_name", "")
-    if not report.get("streams") or name.startswith("image2") or name.endswith("_pipe"):
+    if not report.get("streams") or _is_still_image(name):
         raise InvalidVideo("No video stream found")
 
     stream = report["streams"][0]
@@ -297,7 +303,7 @@ def video_tracks(data):
     streams, name = _probe_streams(
         data, "stream=index,codec_type,codec_name:stream_disposition=attached_pic:format=format_name"
     )
-    if name.startswith("image2") or name.endswith("_pipe") or not _first_video_stream(streams):
+    if _is_still_image(name) or not _first_video_stream(streams):
         raise InvalidVideo("No video stream found")
 
     tracks = [
@@ -413,7 +419,7 @@ def video_gop(data):
     except (ValueError, KeyError, TypeError) as error:
         raise FFmpegError("Invalid ffprobe frame report") from error
 
-    if not records or name.startswith("image2") or name.endswith("_pipe"):
+    if not records or _is_still_image(name):
         raise InvalidVideo("No decodable video frames found")
 
     counts = {"I": 0, "P": 0, "B": 0}
