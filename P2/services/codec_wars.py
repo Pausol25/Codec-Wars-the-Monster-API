@@ -6,10 +6,10 @@ import os
 import platform
 from statistics import mean, stdev
 
-from services import ffmpeg, transcode
+from services import ffmpeg, quality, transcode
 
 RESULT_NAME = "codec_wars.json"
-VMAF_MODEL = "vmaf_v0.6.1"  # trained for 1080p on a TV; built into libvmaf
+VMAF_MODEL = quality.VMAF_MODEL
 
 
 def cpu_name():
@@ -28,30 +28,10 @@ def ffmpeg_version():
 
 def vmaf(job, encoder, info, seconds, label=""):
     """VMAF of an encoded file against the original: {"mean", "min", "frames"}."""
-    # Both videos go through the same filters, so size, frame rate, pixel format and
-    # start time match. The frame rate is essential: WebM rounds times to milliseconds
-    # and without fps= libvmaf pairs the wrong frames (we saw 60 instead of 99).
-    same = (f"scale={info['width']}:{info['height']}:flags=bicubic,{transcode.EVEN_SIZE},"
-            f"fps={info['fps']},format=yuv420p,setpts=PTS-STARTPTS")
-    log = transcode.shared_path(job.id, "vmaf.json")
-    graph = (f"[0:V:0]{same}[encoded];[1:V:0]{same}[original];[encoded][original]"
-             f"libvmaf=model=version={VMAF_MODEL}:log_fmt=json:log_path={log}"
-             f":n_threads={os.cpu_count()}")
-    job.step, job.progress = f"{label}measuring quality", 0.0
-    transcode.run_with_progress(job, [
-        "-protocol_whitelist", "file", "-i", transcode.shared_path(job.id, encoder.output_name),
-        "-t", str(seconds),
-        "-protocol_whitelist", "file", "-i", transcode.shared_path(job.id, "input"),
-        "-lavfi", graph, "-f", "null", "-",
-    ], seconds)
-    with open(os.path.join(job.folder, "vmaf.json")) as f:
-        report = json.load(f)
-
-    frames, expected = len(report["frames"]), round(seconds * info["fps"])
-    if abs(frames - expected) > 1:
-        raise ffmpeg.FFmpegError(f"VMAF compared {frames} frames instead of {expected}")
-    score = report["pooled_metrics"]["vmaf"]
-    return {"mean": round(score["mean"], 2), "min": round(score["min"], 2), "frames": frames}
+    scores = quality.compare(job, transcode.shared_path(job.id, encoder.output_name),
+                             transcode.shared_path(job.id, "input"),
+                             (info["width"], info["height"]), info["fps"], seconds, label)
+    return {"mean": scores["vmaf"], "min": scores["vmaf_min"], "frames": scores["frames"]}
 
 
 def benchmark(job, bitrate_kbps, seconds, runs, info):
