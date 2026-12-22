@@ -401,3 +401,61 @@ failed. It now looks for Git's bash.
 
 **Not verified:** a real run on GitHub: the environment and its secret must be created by a person
 with admin rights in the repository.
+
+---
+
+## Exercise 8 - Refactoring
+
+> Exercise 8. Before touching anything, measure the P2 code: lines of code with cloc P2/app
+> P2/services, test coverage with pytest --cov, and cyclomatic complexity and maintainability index
+> with radon cc -s -a and radon mi. Save the raw output in P2/results/refactor_before.txt and tag
+> the commit before-refactor.
+
+> Now reduce and improve the code without changing what the API does: remove duplication, split
+> the functions with the highest complexity in the radon report, delete dead code, and add tests
+> where coverage is low. Do it in small commits, one idea per commit, and run the tests after each
+> one. All the tests must still pass at the end. Don't change endpoint names or responses.
+
+### What the agent did
+
+1. Measured branch `P2` without the open PR #6 (student's choice), saved
+   `results/refactor_before.txt` and tagged `before-refactor`. Installed cloc 2.12 (winget) and
+   radon 6.0.1 (pip) on the host; `pip install cloc` is an unrelated package and was removed.
+2. First the tests: 12 tests for the 13 uncovered lines (coverage 99% -> 100%), so they protected
+   the refactor that came after.
+3. 10 refactor commits, then 2 commits that delete unused code. The numbers, separated in refactor
+   and deletions, are in [results/refactor.md](results/refactor.md).
+
+### Decisions
+
+- **Deleting `services/dwt.py` and `MiniJPEG.load_image`** was asked to the student, who chose to
+  delete both and to report the deletions apart from the refactor. The 2 tests of `load_image`
+  were the only ones that checked `to_grayscale` with transparency, so they were kept and pointed at
+  `to_grayscale` instead of being deleted.
+- **A measurement between the refactor and the deletions** (`ebe6100`), so the line and test counts
+  of each can be told apart.
+- **The OpenAPI schema compared** before and after, as a check that no endpoint or response changed.
+
+### Bugs and wrong turns
+
+- `_probe_json` first had `except ValueError` around the ffprobe call too. `InvalidVideo` is a
+  `ValueError`, so an unreadable upload answered 502 instead of 400. 8 tests with the real FFmpeg
+  failed; the unit tests, which replace `run_job`, did not see it. The call is now outside the `try`.
+- Two edit scripts stopped before writing because a text matched in more places than expected
+  (the still-image check was written 3 times, not 4).
+- The tests do not run on the host (it has no Pillow or FastAPI outside the `.venv`), so every run
+  was in Docker.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| All the tests in Docker, after each of the 13 commits | Passed every time; at the end 271 passed, 4 skipped (git tests, as before) |
+| The 12 new tests: removing the line each one protects | 9 mutations, 9 caught |
+| OpenAPI schema before and after | Identical |
+| Complexity | No block above B (7); before, `run_job` C (14) and `video_gop` C (13) |
+| Coverage | 100% of `app` and `services` |
+
+**Not verified:** the maintainability index went down a little in `ffmpeg.py` (38.10 -> 37.51) and
+`codec_wars.py` (63.31 -> 62.31); see refactor.md for why. The API container itself was not started:
+the tests use the app in the tests image, and the frontend was not opened.
