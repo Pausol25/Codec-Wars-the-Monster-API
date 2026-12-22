@@ -7,10 +7,13 @@ from PIL import Image
 from services import ffmpeg, images
 from services.metrics import psnr_value, ssim_value
 
+# codec -> file extension, and the ffmpeg arguments that encode it
+CODECS = {"jpeg": ("jpg", ffmpeg.jpeg_args), "jpeg2000": ("jp2", ffmpeg.jpeg2000_args)}
+
 
 def compress_to_target(image_bytes, codec, target_size):
     # Try different quality values to approach the requested file size.
-    extension = "jpg" if codec == "jpeg" else "jp2"
+    extension, encoder_args = CODECS[codec]
     output_name = f"output.{extension}"
 
     low, high = 2, 31
@@ -20,18 +23,9 @@ def compress_to_target(image_bytes, codec, target_size):
     while low <= high:
         quality = (low + high) // 2
 
-        if codec == "jpeg":
-            args = ffmpeg.jpeg_args(
-                "input.png", output_name, quality
-            )
-        else:
-            args = ffmpeg.jpeg2000_args(
-                "input.png", output_name, quality
-            )
-
         data = ffmpeg.run_job(
             {"input.png": image_bytes},
-            args,
+            encoder_args("input.png", output_name, quality),
             output_name,
         )
 
@@ -59,7 +53,7 @@ def evaluate(image, codec, target_size):
     )
 
     # Ask FFmpeg to decode the compressed file back to PNG.
-    extension = "jpg" if codec == "jpeg" else "jp2"
+    extension = CODECS[codec][0]
     decoded_png = ffmpeg.run_job(
         {f"input.{extension}": encoded},
         ["-i", f"input.{extension}",
